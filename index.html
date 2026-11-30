@@ -1,0 +1,1006 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>论剑锦囊助手</title>
+<style>
+:root {
+  --ink: #15120d;
+  --ink2: #201b14;
+  --ink3: #2b241a;
+  --paper: #eae1cf;
+  --paper-dim: #a6997f;
+  --paper-faint: #6b6252;
+  --cinnabar: #c8442c;
+  --cinnabar-deep: #932e1d;
+  --gold: #d9a441;
+  --jade: #7fae6a;
+  --line: #3a3226;
+  --serif: "Songti SC", "STSong", "Noto Serif SC", "SimSun", serif;
+  --sans: -apple-system, "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Noto Sans SC", sans-serif;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html { touch-action: manipulation; }
+body {
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--sans);
+  user-select: none;
+  -webkit-user-select: none;
+  min-height: 100dvh;
+  background-image:
+    radial-gradient(ellipse 120% 60% at 50% -10%, rgba(217,164,65,.06), transparent 60%),
+    radial-gradient(ellipse 80% 40% at 90% 110%, rgba(200,68,44,.05), transparent 60%);
+}
+#app { max-width: 560px; margin: 0 auto; padding-bottom: calc(env(safe-area-inset-bottom) + 8px); }
+
+/* ---------- 顶栏 ---------- */
+.topbar {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; gap: 10px;
+  padding: calc(env(safe-area-inset-top) + 10px) 14px 10px;
+  background: linear-gradient(to bottom, rgba(21,18,13,.97), rgba(21,18,13,.88));
+  backdrop-filter: blur(6px);
+  border-bottom: 1px solid var(--line);
+}
+.brand { font-family: var(--serif); font-size: 22px; letter-spacing: 2px; display: flex; align-items: baseline; gap: 6px; }
+.brand .seal {
+  display: inline-grid; place-items: center;
+  width: 30px; height: 30px; border-radius: 4px;
+  background: var(--cinnabar); color: #f5e8d8;
+  font-size: 18px; transform: rotate(-5deg);
+  box-shadow: inset 0 0 0 1.5px rgba(245,232,216,.5);
+}
+.brand small { font-size: 11px; color: var(--paper-dim); letter-spacing: 3px; }
+.round-ctrl { margin-left: auto; display: flex; align-items: center; gap: 2px; font-family: var(--serif); }
+.round-ctrl .num { min-width: 84px; text-align: center; font-size: 17px; color: var(--gold); letter-spacing: 1px; }
+.round-ctrl button {
+  width: 38px; height: 38px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--ink2);
+  color: var(--paper); font-size: 20px; font-family: var(--serif);
+}
+.round-ctrl button:active { background: var(--ink3); }
+.icon-btn {
+  width: 38px; height: 38px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--ink2);
+  color: var(--paper); font-size: 18px; line-height: 1;
+}
+.icon-btn:active { background: var(--ink3); }
+
+/* ---------- 阶段与状态 ---------- */
+.phase-line {
+  padding: 8px 16px 2px;
+  font-family: var(--serif); font-size: 13px; letter-spacing: 1px;
+  color: var(--paper-dim);
+}
+.phase-line b { color: var(--gold); font-weight: 600; }
+.chips { display: flex; gap: 8px; padding: 6px 14px 4px; flex-wrap: wrap; }
+.chip {
+  padding: 7px 12px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--ink2);
+  color: var(--paper-dim); font-size: 13px;
+}
+.chip.warn-on { border-color: var(--cinnabar); color: #e8b0a2; background: rgba(200,68,44,.12); }
+.chip.good-on { border-color: var(--jade); color: #b7d3aa; background: rgba(127,174,106,.10); }
+
+/* ---------- 候选区 ---------- */
+.cards { padding: 6px 12px 180px; }
+.group { margin: 8px 0; }
+.group-h {
+  display: flex; align-items: baseline; gap: 8px;
+  padding: 4px 6px; font-family: var(--serif);
+  font-size: 13px; letter-spacing: 2px; color: var(--paper-dim);
+}
+.group-h .cnt { font-size: 11px; color: var(--paper-faint); letter-spacing: 0; }
+.group-h.red { color: #d98a75; } .group-h.green { color: #a4c994; }
+.card-grid { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 4px; }
+.card {
+  position: relative;
+  min-height: 44px; padding: 8px 12px;
+  border-radius: 10px; border: 1.5px solid var(--line);
+  background: var(--ink2); color: var(--paper);
+  font-size: 15px; font-family: var(--serif); letter-spacing: 1px;
+  transition: transform .08s ease, border-color .15s, background .15s;
+}
+.card:active { transform: scale(.94); }
+.card.red { border-color: #5c352a; background: linear-gradient(160deg, rgba(179,59,43,.16), rgba(179,59,43,.05)); }
+.card.green { border-color: #42553a; background: linear-gradient(160deg, rgba(127,174,106,.14), rgba(127,174,106,.04)); }
+.card .tag {
+  position: absolute; top: -7px; right: -2px;
+  font-size: 10px; padding: 1px 6px; border-radius: 6px;
+  background: var(--ink3); border: 1px solid var(--line);
+  color: var(--paper-dim); font-family: var(--sans); letter-spacing: 0;
+}
+.card .tag.gold { color: var(--gold); border-color: #5d4c28; }
+.card .tag.risk { color: #e8a08e; border-color: #6b3a2e; }
+.card.selected {
+  border-color: var(--gold);
+  background: linear-gradient(160deg, rgba(217,164,65,.22), rgba(217,164,65,.08));
+  box-shadow: 0 0 0 1px rgba(217,164,65,.35), 0 4px 14px rgba(217,164,65,.12);
+  animation: stamp .18s ease;
+}
+.card.used-list .card, .usedrow { font-size: 13px; color: var(--paper-faint); }
+.usedbox { border-top: 1px dashed var(--line); margin-top: 12px; padding: 10px 6px 0; }
+.usedbox .hist { color: var(--paper-faint); font-size: 13px; line-height: 2; }
+.usedbox .hist b { color: var(--paper-dim); font-weight: 500; font-family: var(--serif); }
+.usedbox .hist i { color: var(--paper-faint); font-style: normal; font-size: 11px; }
+@keyframes stamp { 0% { transform: scale(.9); } 60% { transform: scale(1.05); } 100% { transform: scale(1); } }
+.empty-hint { padding: 30px 24px; color: var(--paper-faint); font-size: 14px; line-height: 2; text-align: center; }
+.empty-hint b { color: var(--paper-dim); }
+
+/* ---------- 建议区 ---------- */
+.advice {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: 0; width: 100%; max-width: 560px; z-index: 30;
+  background: linear-gradient(to bottom, rgba(21,18,13,.6), var(--ink) 30%);
+  padding: 14px 14px calc(env(safe-area-inset-bottom) + 12px);
+  border-top: 1px solid var(--line);
+}
+.advice.bloody { animation: bloodPulse 1.6s ease-in-out infinite; }
+@keyframes bloodPulse {
+  0%,100% { box-shadow: inset 0 2px 0 rgba(200,68,44,.25); }
+  50% { box-shadow: inset 0 2px 0 rgba(200,68,44,.9); }
+}
+.advice .placeholder { color: var(--paper-faint); font-size: 13px; text-align: center; padding: 4px 0; letter-spacing: 1px; }
+.top-pick {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 14px; border-radius: 14px;
+  background: linear-gradient(160deg, rgba(217,164,65,.16), rgba(217,164,65,.05));
+  border: 1.5px solid #6b5830;
+  animation: riseIn .22s ease;
+}
+.top-pick.ban {
+  background: linear-gradient(160deg, rgba(200,68,44,.15), rgba(200,68,44,.04));
+  border-color: #6b3a2e;
+}
+.top-pick .label { font-size: 11px; color: var(--gold); letter-spacing: 2px; white-space: nowrap; }
+.top-pick.ban .label { color: #e8a08e; }
+.top-pick .name { font-family: var(--serif); font-size: 24px; letter-spacing: 2px; color: var(--gold); white-space: nowrap; }
+.top-pick.ban .name { color: #e8a08e; }
+.top-pick .why { flex: 1; font-size: 12.5px; color: var(--paper-dim); line-height: 1.5; }
+.use-btn {
+  min-height: 48px; padding: 0 22px; border-radius: 12px;
+  border: none; background: var(--cinnabar); color: #f7ead9;
+  font-family: var(--serif); font-size: 18px; letter-spacing: 3px;
+  box-shadow: 0 3px 12px rgba(200,68,44,.35);
+}
+.use-btn:active { transform: scale(.95); background: var(--cinnabar-deep); }
+.alt-list { margin-top: 6px; }
+.alt {
+  display: flex; align-items: baseline; gap: 8px;
+  padding: 8px 6px; border-bottom: 1px dashed rgba(58,50,38,.6);
+  font-size: 13.5px; animation: riseIn .25s ease backwards;
+}
+.alt .v { font-size: 11px; padding: 1px 7px; border-radius: 6px; border: 1px solid var(--line); color: var(--paper-dim); white-space: nowrap; }
+.alt .v.ok { color: #b7d3aa; border-color: #42553a; }
+.alt .v.avoid { color: #c9b8a0; border-color: #57503f; }
+.alt .v.invalid { color: #9fb3c9; border-color: #3d5166; font-style: italic; }
+.alt .v.ban { color: #e8a08e; border-color: #6b3a2e; }
+.alt .n { font-family: var(--serif); letter-spacing: 1px; color: var(--paper); }
+.alt .r { flex: 1; color: var(--paper-faint); font-size: 12px; }
+.advice .warn-line { margin-top: 6px; font-size: 12.5px; color: #e8a08e; padding: 0 4px; }
+.advice .warn-line.gold { color: var(--gold); }
+.action-row { display: flex; gap: 10px; margin-top: 10px; }
+.ghost-btn {
+  flex: 1; min-height: 42px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--ink2);
+  color: var(--paper-dim); font-size: 14px; letter-spacing: 1px;
+}
+.ghost-btn.danger { color: #e8a08e; border-color: #4d2f26; }
+.ghost-btn:active { background: var(--ink3); }
+@keyframes riseIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* ---------- 弹层 ---------- */
+.overlay {
+  position: fixed; inset: 0; z-index: 40;
+  background: rgba(10,8,5,.6); backdrop-filter: blur(2px);
+  display: none;
+}
+.overlay.show { display: block; animation: fadeIn .15s ease; }
+@keyframes fadeIn { from { opacity: 0; } }
+.sheet {
+  position: fixed; left: 50%; bottom: 0; transform: translateX(-50%);
+  width: 100%; max-width: 560px; z-index: 41;
+  background: var(--ink2); border: 1px solid var(--line); border-bottom: none;
+  border-radius: 18px 18px 0 0;
+  padding: 18px 18px calc(env(safe-area-inset-bottom) + 18px);
+  display: none; max-height: 78dvh; overflow-y: auto;
+}
+.sheet.show { display: block; animation: slideUp .2s ease; }
+@keyframes slideUp { from { transform: translate(-50%, 40px); opacity: 0; } }
+.sheet h3 { font-family: var(--serif); letter-spacing: 3px; font-size: 17px; color: var(--gold); margin-bottom: 12px; }
+.sheet .close-x {
+  position: absolute; top: 14px; right: 14px;
+  width: 32px; height: 32px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--ink3); color: var(--paper-dim); font-size: 15px;
+}
+.sheet p, .sheet li { font-size: 14px; line-height: 1.9; color: var(--paper-dim); }
+.sheet b { color: var(--paper); font-weight: 500; }
+.sheet .menu-item {
+  display: block; width: 100%; text-align: left;
+  min-height: 48px; padding: 12px 14px; margin: 6px 0;
+  border-radius: 10px; border: 1px solid var(--line); background: var(--ink3);
+  color: var(--paper); font-size: 15px; letter-spacing: 1px; font-family: var(--serif);
+}
+.menu-item.danger { color: #e8a08e; }
+.sheet .krow { display: flex; align-items: center; justify-content: space-between; min-height: 52px; border-bottom: 1px dashed var(--line); }
+.switch { position: relative; width: 52px; height: 30px; border-radius: 999px; background: var(--ink3); border: 1px solid var(--line); }
+.switch::after {
+  content: ""; position: absolute; top: 3px; left: 3px;
+  width: 22px; height: 22px; border-radius: 50%; background: var(--paper-faint);
+  transition: left .15s ease, background .15s;
+}
+.switch.on { border-color: var(--cinnabar); }
+.switch.on::after { left: 25px; background: var(--cinnabar); }
+.day-banner {
+  display: flex; align-items: center; gap: 8px;
+  margin: 8px 14px 0; padding: 10px 12px;
+  border-radius: 10px; border: 1px solid #5d4c28;
+  background: rgba(217,164,65,.08); color: var(--gold); font-size: 13px;
+}
+.day-banner button { margin-left: auto; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--ink3); color: var(--paper); font-size: 13px; }
+
+/* 结束面板 */
+.over-panel { text-align: center; padding: 40px 20px 20px; }
+.over-panel .big { font-family: var(--serif); font-size: 26px; letter-spacing: 4px; color: var(--gold); margin: 12px 0 6px; }
+.over-panel p { color: var(--paper-dim); font-size: 14px; }
+
+/* toast */
+.toast {
+  position: fixed; left: 50%; bottom: 200px; transform: translateX(-50%);
+  z-index: 50; max-width: 82%;
+  background: rgba(43,36,26,.96); border: 1px solid var(--line);
+  color: var(--paper); font-size: 13.5px; line-height: 1.6;
+  padding: 10px 16px; border-radius: 12px; text-align: center;
+  opacity: 0; pointer-events: none; transition: opacity .2s, bottom .2s;
+}
+.toast.show { opacity: 1; bottom: 216px; }
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <div class="brand"><span class="seal">论</span>论剑<small>锦囊助手</small></div>
+    <div class="round-ctrl">
+      <button id="roundMinus" aria-label="回合减一">−</button>
+      <span class="num" id="roundNum">第1回合</span>
+      <button id="roundPlus" aria-label="回合加一">＋</button>
+    </div>
+    <button class="icon-btn" id="menuBtn" aria-label="菜单">⋯</button>
+  </header>
+
+  <div class="day-banner hidden" id="dayBanner">
+    <span id="dayBannerText"></span>
+    <button id="dayContinue">继续</button>
+    <button id="dayReset">重开</button>
+  </div>
+
+  <div id="mainArea">
+    <div class="phase-line" id="phaseLine"></div>
+    <div class="chips">
+      <button class="chip good-on" id="chipRevive">复活 · 可用</button>
+      <button class="chip" id="chipHp">空血 · 否</button>
+    </div>
+    <div class="cards">
+      <div id="cardArea"></div>
+    </div>
+  </div>
+
+  <div class="over-panel hidden" id="overPanel">
+    <div style="font-size:44px">🏮</div>
+    <div class="big">本场结束</div>
+    <p id="overStats"></p>
+    <p style="margin-top:8px;font-size:12.5px;color:var(--paper-faint)">按攻略，人气每周二晚 8 点结算，超 1000 有保底奖励。</p>
+    <div class="action-row" style="max-width:320px;margin:18px auto 0">
+      <button class="ghost-btn" id="overUndo">撤销最后一手</button>
+      <button class="ghost-btn" id="overLog">本场记录</button>
+    </div>
+    <div class="action-row" style="max-width:320px;margin:10px auto 0">
+      <button class="ghost-btn danger" id="overReset">重开一场</button>
+    </div>
+  </div>
+
+  <section class="advice" id="advice"></section>
+</div>
+
+<div class="overlay" id="overlay"></div>
+<div class="sheet" id="sheet">
+  <button class="close-x" id="closeSheet">✕</button>
+
+  <div id="sheetMenu" class="hidden">
+    <h3>菜 单</h3>
+    <button class="menu-item" id="openRules">攻略要点</button>
+    <button class="menu-item" id="openCodex">锦囊图鉴 · 补录</button>
+    <button class="menu-item" id="openLog">本场记录</button>
+    <button class="menu-item danger" id="resetGame">重开本场</button>
+  </div>
+
+  <div id="sheetRules" class="hidden">
+    <h3>攻略要点</h3>
+    <div class="sheet-body-rules">
+      <p><b>核心思路</b>：人气大头在两个绿锦囊（翻倍）。先用完 10 个红锦囊 + 白锦囊「攀亲带故」，再尽早连打两个绿锦囊。</p>
+      <p><b>顺序要点</b>：攀亲带故最先用；浑水摸鱼（扣10%）留作最后一个减人气锦囊，其次摇尾乞怜。最后一个红的扣减会一直带到绿之后，所以扣得最少的留最后。</p>
+      <p><b>垫清空类</b>：只剩最后一个减人气锦囊时，若红没出现而清空类（打赏换人/巧舌如簧/金蝉脱壳）出现了，可以先垫它——下一轮红不扣人气。</p>
+      <p><b>刷新</b>：无中生有/灵机一动缺什么刷什么——清红期没出红就刷，找绿期没出绿就刷。刷新不消耗回合。</p>
+      <p><b>保命</b>：被打败可复活一次，第二次被打败本场结束。求助师门/饮鸩止渴可能送命——复活没了就等金蝉脱壳补回再用；金蝉也没了这两张禁选。饮鸩止渴后下一轮空血，务必接灵丹妙药/九转大还（解除）或瞒天过海/打草惊蛇（只保一轮）。</p>
+      <p><b>大忌</b>：清空类之后那一轮不要用绿锦囊（无效）；两个绿用完之后也不要再碰清空类。</p>
+    </div>
+  </div>
+
+  <div id="sheetLog" class="hidden">
+    <h3>本场记录</h3>
+    <div id="logList"></div>
+  </div>
+
+  <div id="sheetCodex" class="hidden">
+    <h3>锦囊图鉴</h3>
+    <div id="codexList"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script id="fz-engine">
+(function () {
+'use strict';
+
+// ==================== 锦囊数据（BWIKI《论剑》攻略，35 张） ====================
+const CARDS = {
+  // —— 减人气 · 红色 ——
+  '顺手牵羊': { color: 'red', cls: 'jian', pct: 0.3, desc: '随机获取500-1000碎银，本回合人气获取量减少30%。' },
+  '趁火打劫': { color: 'red', cls: 'jian', pct: 0.2, desc: '战胜对手获得10000碎银，本回合人气获取量减少20%。' },
+  '浑水摸鱼': { color: 'red', cls: 'jian', pct: 0.1, desc: '随机获取500-2000碎银，本回合人气获取量减少10%。' },
+  '摇尾乞怜': { color: 'red', cls: 'jian', pct: 0.3, desc: '50%概率直接获胜，不论是否成功，本回合人气获取量减少30%。' },
+  '借刀杀人': { color: 'red', cls: 'jian', pct: 0.3, desc: '本回合获取对方武器，对方改用拳脚；对方使用拳脚不生效，概率减少30%人气。' },
+  '釜底抽薪': { color: 'red', cls: 'jian', pct: 0.3, desc: '消费2000碎银没收对方武器，人气减少30%；对方无武器则不扣碎银和人气。' },
+  '暗中下毒': { color: 'red', cls: 'jian', pct: 0.5, desc: '装备兵器时命中15%概率秒杀，人气减少50%；使用拳脚则无效也不扣人气。' },
+  '暗箭伤人': { color: 'red', cls: 'jian', pct: 0.3, desc: '对方气血减少30%，本回合人气获取量减少30%。' },
+  '笑里藏刀': { color: 'red', cls: 'jian', pct: 0.3, desc: '自身气血攻击力上升30%，本回合人气获取量减少30%。' },
+  '求助师门': { color: 'red', cls: 'jian', pct: 0.3, tags: ['risky'], desc: '本回合师傅代替参战，人气减少30%；师傅可能被打败（会消耗复活）。' },
+  '攀亲带故': { color: 'white', cls: 'jian', pct: 0.2, desc: '50%概率无效；25%概率人气减少20%；25%概率强制装备伤害为8的柴刀。' },
+  // —— 加人气 · 绿色 ——
+  '一丝不挂': { color: 'green', cls: 'jia', desc: '对方气血攻击力上升30%，本回合人气获取量翻倍。' },
+  '让你三招': { color: 'green', cls: 'jia', desc: '本场自身前三次命中不会造成伤害，本回合人气获取量翻倍。' },
+  // —— 清空类 ——
+  '巧舌如簧': { color: 'white', cls: 'qingkong', desc: '60%概率对手直接下台；40%概率对方气血攻击力上升30%。不加人气只加基数；下一轮绿锦囊无效。' },
+  '打赏换人': { color: 'white', cls: 'qingkong', desc: '花费2000碎银更换对手。不加人气只加基数；下一轮绿锦囊无效。' },
+  '金蝉脱壳': { color: 'white', cls: 'qingkong', tags: ['revive'], desc: '暂时离开比赛到场外回复，不加人气只加基数；可补回复活机会；下一轮绿锦囊无效。' },
+  // —— 刷新（特殊类） ——
+  '无中生有': { color: 'white', cls: 'putong', tier: 3, tags: ['reroll'], desc: '重新生成3个锦囊妙计；不消耗回合。' },
+  '灵机一动': { color: 'white', cls: 'putong', tier: 3, tags: ['reroll'], desc: '重新生成6个锦囊妙计；不消耗回合。' },
+  // —— 普通填充：不实用(0) → 普通(1) → 实用(2) ——
+  '乾坤一掷': { color: 'white', cls: 'putong', tier: 0, desc: '消耗自身碎银，对对手造成碎银/10的伤害（向下取整）。' },
+  '打情骂俏': { color: 'white', cls: 'putong', tier: 0, desc: '32%概率对方招架闪避下降；33%无效；34%概率自身招架闪避下降。' },
+  '以彼之矛': { color: 'white', cls: 'putong', tier: 0, desc: '对方拳脚则自身也拳脚；对方用兵器则双方用一样兵器。' },
+  '垂死挣扎': { color: 'white', cls: 'putong', tier: 0, desc: '被击败后保留1点气血，对方停止行动直到被命中三次。' },
+  '贴身肉搏': { color: 'white', cls: 'putong', tier: 0, desc: '双方卸下兵器。' },
+  '护心铜镜': { color: 'white', cls: 'putong', tier: 1, desc: '对方气血攻击力下降50%。' },
+  '神兵利器': { color: 'white', cls: 'putong', tier: 1, desc: '装备兵器时气血攻击力提升30%；拳脚则不生效。' },
+  '刀刀入肉': { color: 'white', cls: 'putong', tier: 1, desc: '加力上升50%，内力消耗翻倍。' },
+  '背水一战': { color: 'white', cls: 'putong', tier: 1, desc: '自身气血攻击力翻倍；不练功时招架轻功降为基本。' },
+  '指桑骂槐': { color: 'white', cls: 'putong', tier: 1, desc: '25%直接获胜；25%自身失去理智；25%对方失去理智；25%无效。' },
+  '饮鸩止渴': { color: 'white', cls: 'putong', tier: 1, tags: ['risky'], desc: '气血变为1点、本回合无敌；下一轮空血，务必接续命锦囊！' },
+  '以逸待劳': { color: 'white', cls: 'putong', tier: 2, desc: '本回合不消耗内力。' },
+  '步步高升': { color: 'white', cls: 'putong', tier: 2, desc: '每命中对手一次气血攻击上升5%。' },
+  '打草惊蛇': { color: 'white', cls: 'putong', tier: 2, tags: ['xuming'], desc: '对手更换为4000血的蛇；空血时可当续命（下一轮仍空血）。' },
+  '瞒天过海': { color: 'white', cls: 'putong', tier: 2, tags: ['xuming'], desc: '花费2000碎银，本回合即使被击败也算胜利；空血时可当续命（下一轮仍空血）。' },
+  '九转大还': { color: 'white', cls: 'putong', tier: 2, tags: ['xuming', 'cure'], desc: '被击败时复活一次，气血上限回满、回复30%；下一回合恢复满血（解除空血）。' },
+  '灵丹妙药': { color: 'white', cls: 'putong', tier: 2, tags: ['xuming', 'cure'], desc: '自身气血与气血上限回复50%；立即解除空血。' },
+};
+
+const ALL = Object.keys(CARDS);
+const RED_TIE = ['暗中下毒', '借刀杀人', '釜底抽薪', '笑里藏刀', '暗箭伤人', '顺手牵羊', '趁火打劫'];
+const HOLD = ['浑水摸鱼', '摇尾乞怜', '趁火打劫'];
+const QK_ORDER = ['巧舌如簧', '打赏换人', '金蝉脱壳'];
+const RR_ORDER = ['灵机一动', '无中生有'];
+const GREEN_ORDER = ['让你三招', '一丝不挂'];
+const XUMING = ['灵丹妙药', '九转大还', '金蝉脱壳', '瞒天过海', '打草惊蛇'];
+const FILLER_ORDER = ['打情骂俏', '以彼之矛', '贴身肉搏', '垂死挣扎', '乾坤一掷',
+  '护心铜镜', '神兵利器', '刀刀入肉', '背水一战', '指桑骂槐', '饮鸩止渴',
+  '以逸待劳', '步步高升', '打草惊蛇', '瞒天过海', '九转大还', '灵丹妙药'];
+
+function isReroll(n) { return (CARDS[n].tags || []).includes('reroll'); }
+function isXuming(n) { return (CARDS[n].tags || []).includes('xuming'); }
+
+// 留到最后：浑水摸鱼 > 摇尾乞怜 > 趁火打劫 > 其余按扣减比例小者
+function byHold(a, b) {
+  const ia = HOLD.indexOf(a), ib = HOLD.indexOf(b);
+  if (ia !== ib) return (ia < 0 ? 10 : ia) - (ib < 0 ? 10 : ib);
+  const pa = CARDS[a].pct != null ? CARDS[a].pct : 1;
+  const pb = CARDS[b].pct != null ? CARDS[b].pct : 1;
+  if (pa !== pb) return pa - pb;
+  return ALL.indexOf(a) - ALL.indexOf(b);
+}
+
+function holdReason(card) {
+  if (card === '浑水摸鱼') return '只扣10%，留作最后一个减人气锦囊收益最高';
+  if (card === '摇尾乞怜') return '浑水摸鱼没了才轮到它留到最后';
+  return '扣减比其他剩余的红少，留到最后合适';
+}
+
+// ==================== 派生量 ====================
+function derive(state) {
+  const usedAll = new Set(state.history.map(h => h.card));
+  const used = new Set(state.history.filter(h => !isReroll(h.card)).map(h => h.card));
+  const remaining = ALL.filter(n => !usedAll.has(n));
+  let lastCard = null;
+  for (let i = state.history.length - 1; i >= 0; i--) {
+    const h = state.history[i];
+    if (!isReroll(h.card) && h.round !== 0) { lastCard = h.card; break; }
+  }
+  const afterQingkong = !!lastCard && CARDS[lastCard].cls === 'qingkong';
+  const jinChanLeft = remaining.includes('金蝉脱壳');
+  // 复活与金蝉都没了 → 危险牌禁选；只剩 ≤2 张牌时（末盘）解禁
+  const banned = (n) =>
+    ((n === '求助师门' && !jinChanLeft) || n === '饮鸩止渴') &&
+    state.reviveUsed && remaining.length > 2;
+  const jianLeft = remaining.filter(n => CARDS[n].cls === 'jian' && !banned(n));
+  const holdable = jianLeft.filter(n => CARDS[n].color === 'red');
+  const heldLast = jianLeft.length >= 2 && holdable.length > 0 ? holdable.slice().sort(byHold)[0] : null;
+  const lastJian = jianLeft.length === 1 ? jianLeft[0] : null;
+  const greensLeft = remaining.filter(n => CARDS[n].cls === 'jia');
+  const xumingLeft = remaining.filter(isXuming);
+  const rerollsLeft = remaining.filter(isReroll);
+  const phase = jianLeft.length >= 2 ? 'A' : jianLeft.length === 1 ? 'B' : greensLeft.length > 0 ? 'C' : 'D';
+  const yinZhenSafe = !state.reviveUsed && (remaining.includes('灵丹妙药') || remaining.includes('九转大还'));
+  const phaseName = { A: '清减人气', B: '最后一个减人气', C: '找绿锦囊', D: '收尾' }[phase];
+  return { used, usedAll, remaining, lastCard, afterQingkong, jinChanLeft, banned,
+    jianLeft, heldLast, lastJian, greensLeft, xumingLeft, rerollsLeft, phase, phaseName, yinZhenSafe };
+}
+
+// ==================== 推荐引擎 ====================
+// 对 offered 做全序排序：slot 越小越优先，slot 相同比 sub，再按全局名单序。
+function recommend(state, offered) {
+  const d = derive(state);
+  const xumingSorted = d.xumingLeft.slice().sort((a, b) => XUMING.indexOf(a) - XUMING.indexOf(b));
+  const offerRed = offered.some(n => CARDS[n].cls === 'jian' && !d.banned(n) && n !== d.heldLast);
+  const offerGreen = offered.some(n => CARDS[n].cls === 'jia');
+
+  const ranked = offered.map(card => {
+    const item = { card, slot: 900, sub: 0, verdict: 'ok', reason: '', warn: null };
+    const c = CARDS[card];
+    const tags = c.tags || [];
+
+    if (d.banned(card)) {
+      item.slot = 990; item.verdict = 'ban';
+      item.reason = '复活与金蝉脱壳都已用掉，再冒被打败的风险不划算';
+      return item;
+    }
+
+    if (state.emptyHp) {
+      const xi = XUMING.indexOf(card);
+      if (xi >= 0) {
+        item.slot = xi;
+        if (card === '灵丹妙药') item.reason = '立即解除空血';
+        else if (card === '九转大还') item.reason = '下一回合恢复满血，解除空血';
+        else if (card === '金蝉脱壳') { item.reason = '离场可回血（攻略说法，未经实测）'; item.warn = '离场回血未经实测，若无效请点「被打败了」'; }
+        else { item.reason = '只保本轮不敗'; item.warn = '下一轮仍是空血，还要续命！'; }
+        return item;
+      }
+      if (tags.includes('reroll') && xumingSorted.length > 0) {
+        item.slot = 50; item.sub = RR_ORDER.indexOf(card);
+        item.reason = '本轮没给续命锦囊，刷新碰运气';
+        return item;
+      }
+      // 其余牌走常规排序（最后统一加警告）
+    } else if (card === '金蝉脱壳' && state.reviveUsed) {
+      item.slot = 0; item.verdict = 'pick';
+      item.reason = '补回复活机会，之后求助师门/饮鸩止渴又能用了';
+      return item;
+    }
+
+    // ---- 绿锦囊（任何阶段）：清空后一律无效；找绿期立刻用；其余阶段避免 ----
+    if (c.cls === 'jia') {
+      if (d.afterQingkong) {
+        item.slot = 510; item.verdict = 'invalid';
+        item.reason = '上一轮用了清空类，本轮用绿无效';
+        return item;
+      }
+      if (d.phase === 'C') {
+        item.slot = 10; item.sub = GREEN_ORDER.indexOf(card);
+        item.reason = '减人气已清完，立刻用绿翻倍人气';
+        return item;
+      }
+    }
+
+    switch (d.phase) {
+      case 'A': {
+        if (card === '攀亲带故') { item.slot = 10; item.reason = '攻略要求减人气类里最先用它'; break; }
+        if (c.cls === 'jian') {
+          if (card === '求助师门') {
+            if (!state.reviveUsed) { item.slot = 20; item.reason = '趁复活机会还在，先用掉这张减人气的'; break; }
+            item.slot = 480; item.verdict = 'avoid'; item.reason = '复活机会没了，等金蝉脱壳补回再用'; break;
+          }
+          if (card === d.heldLast) { item.slot = 470; item.verdict = 'avoid'; item.reason = holdReason(card); break; }
+          item.slot = 30; item.sub = RED_TIE.indexOf(card) >= 0 ? RED_TIE.indexOf(card) : 50;
+          item.reason = '扣' + Math.round((c.pct || 0.3) * 100) + '%人气，早用早被后面的红覆盖';
+          break;
+        }
+        if (c.cls === 'qingkong') { item.slot = 100; item.sub = QK_ORDER.indexOf(card); item.reason = '清空类必须在绿之前用掉，正好当填充'; break; }
+        if (tags.includes('reroll')) { item.slot = 110; item.sub = RR_ORDER.indexOf(card); item.reason = offerRed ? '缺红/缺绿时再刷，先垫别的牌' : '这轮没有可用的减人气锦囊，刷一批找红'; break; }
+        break;
+      }
+      case 'B': {
+        if (card === d.lastJian) { item.slot = 10; item.reason = d.afterQingkong ? '上一轮垫了清空类，这轮用它不扣人气' : '最后一个减人气锦囊，出现就用'; break; }
+        if (c.cls === 'qingkong') { item.slot = 100; item.sub = QK_ORDER.indexOf(card); item.reason = '垫一张：下一轮减人气锦囊不扣人气'; break; }
+        if (tags.includes('reroll')) { item.slot = 110; item.sub = RR_ORDER.indexOf(card); item.reason = '找最后一个红、之后找绿都用得上'; break; }
+        break;
+      }
+      case 'C': {
+        if (tags.includes('reroll')) {
+          item.slot = offerGreen ? 110 : 20; item.sub = RR_ORDER.indexOf(card);
+          item.reason = offerGreen ? '绿已经在选项里，先用绿' : (d.afterQingkong ? '本轮绿无效，刷一批找绿' : '没出绿，刷一批找绿');
+          break;
+        }
+        if (c.cls === 'qingkong') { item.slot = 500; item.verdict = 'avoid'; item.reason = '现在用清空会让之后找到的绿无效'; break; }
+        break;
+      }
+      case 'D': {
+        if (card === '求助师门') { item.slot = 400; item.sub = -1; item.reason = '只剩最后几张牌，用了白赚一轮人气'; break; }
+        if (c.cls === 'qingkong') { item.slot = 500; item.verdict = 'avoid'; item.reason = '绿之后用清空类会把高人气清掉'; break; }
+        break;
+      }
+    }
+
+    // 填充牌与暂缓牌（各阶段通用）
+    if (item.slot === 900) {
+      if (card === '求助师门') {
+        item.slot = 480; item.verdict = 'avoid';
+        item.reason = '复活机会没了，等金蝉脱壳补回再用';
+      } else if (card === '饮鸩止渴' && !d.yinZhenSafe) {
+        item.slot = 480; item.verdict = 'avoid';
+        item.reason = '复活没了或灵丹/九转已用，1点血太危险';
+      } else if (c.cls === 'jia') {
+        item.slot = 490; item.verdict = 'avoid';
+        item.reason = '减人气还没清完，绿要用在最后';
+      } else if (c.cls === 'putong' || c.cls === 'qingkong') {
+        item.slot = 400; item.sub = FILLER_ORDER.indexOf(card);
+        item.reason = '填充回合，把不重要的牌用掉';
+      }
+    }
+    return item;
+  });
+
+  ranked.sort((a, b) => a.slot - b.slot || a.sub - b.sub || ALL.indexOf(a.card) - ALL.indexOf(b.card));
+
+  if (ranked.length > 0) {
+    const top = ranked[0];
+    if (top.verdict === 'ok' || top.verdict === 'avoid') top.verdict = 'pick';
+    if (state.emptyHp) {
+      const xi = XUMING.indexOf(top.card);
+      const isRR = isReroll(top.card) && xumingSorted.length > 0 && xi < 0;
+      if (xi < 0 && !isRR) {
+        top.warn = '本轮空血且没给续命锦囊，很可能被打败——若被打败请点「被打败了」';
+      } else if (isRR) {
+        top.warn = '刷新后优先找：' + (xumingSorted.join('、'));
+      }
+    }
+  }
+
+  return { phase: d.phase, phaseName: d.phaseName, ranked, derive: d };
+}
+
+// ==================== 状态操作 ====================
+// 撤销 = 操作日志 + 重放（快照嵌套会让字符串爆炸，日志重放体积恒定）
+function makeState(overrides) {
+  const base = { v: 1, round: 1, history: [], reviveUsed: false, emptyHp: false, over: false, offered: [], day: '', log: [] };
+  const s = Object.assign(base, overrides || {});
+  if (overrides == null || overrides.round === undefined) s.round = 1 + s.history.filter(h => !isReroll(h.card) && h.round !== 0).length;
+  if (!Array.isArray(s.log)) s.log = [];
+  return s;
+}
+
+function withLog(state, entry) {
+  return Object.assign({}, state, { log: (state.log || []).concat([entry]).slice(-120) });
+}
+
+// 纯转移，不记日志（undo 重放用）
+function applyPickCore(state, card) {
+  const c = CARDS[card];
+  if (!c) throw new Error('未知锦囊: ' + card);
+  const usedAll = new Set(state.history.map(h => h.card));
+  if (usedAll.has(card)) throw new Error('已用过: ' + card);
+  const next = Object.assign({}, state);
+  next.history = state.history.concat([{ card, round: state.round }]);
+  next.offered = [];
+  const messages = [];
+  if (isReroll(card)) {
+    messages.push('已用刷新锦囊，回合数不变——请重新点选新出现的锦囊');
+  } else {
+    next.round = state.round + 1;
+    if (card === '饮鸩止渴') { next.emptyHp = true; messages.push('下一轮空血！务必优先续命锦囊'); }
+    if (card === '灵丹妙药' || card === '九转大还') next.emptyHp = false;
+    if (card === '金蝉脱壳') { next.reviveUsed = false; messages.push('金蝉脱壳：复活机会已补回'); }
+    if (card === '求助师门') messages.push('师傅若被打下台，请点「被打败了」');
+  }
+  return { state: next, messages };
+}
+
+function applyPick(state, card) {
+  if (state.over) throw new Error('本场已结束');
+  const withEntry = withLog(state, { t: 'pick', card });
+  return applyPickCore(withEntry, card);
+}
+
+function markDefeatedCore(state) {
+  const next = Object.assign({}, state);
+  if (!next.reviveUsed) {
+    next.reviveUsed = true;
+    return { state: next, messages: ['已用掉复活机会。若金蝉脱壳还没用，下一轮优先选它补回'] };
+  }
+  next.over = true;
+  return { state: next, messages: ['第二次被打败，本场结束。可撤销或重开'] };
+}
+
+function markDefeated(state) {
+  const withEntry = withLog(state, { t: 'defeat' });
+  return markDefeatedCore(withEntry);
+}
+
+function undo(state) {
+  const log = state.log || [];
+  if (log.length === 0) return null;
+  let s = makeState({ day: state.day });
+  for (const e of log.slice(0, -1)) {
+    s = withLog(s, e);
+    s = applyOp(s, e);
+  }
+  return s;
+}
+
+function applyOp(s, e) {
+  switch (e.t) {
+    case 'pick': return applyPickCore(s, e.card).state;
+    case 'defeat': return markDefeatedCore(s).state;
+    case 'emptyHp': return Object.assign({}, s, { emptyHp: !!e.v });
+    case 'revive': return Object.assign({}, s, { reviveUsed: !!e.v });
+    case 'round': return Object.assign({}, s, { round: Math.max(1, e.v | 0) });
+    case 'used': return Object.assign({}, s, { history: s.history.concat([{ card: e.card, round: 0 }]) });
+    default: throw new Error('未知操作: ' + e.t);
+  }
+}
+
+// 手动开关（都有撤销）：记日志并立即应用转移
+function mutate(state, entry) { return applyOp(withLog(state, entry), entry); }
+function setEmptyHp(state, on) { return mutate(state, { t: 'emptyHp', v: !!on }); }
+function setReviveUsed(state, used) { return mutate(state, { t: 'revive', v: !!used }); }
+function setRound(state, n) { return mutate(state, { t: 'round', v: Math.max(1, n | 0) }); }
+// 中途打开页面时补录：把某张牌标记为已用（不当作"上一轮"）
+function markUsed(state, card) {
+  if (!CARDS[card]) throw new Error('未知锦囊: ' + card);
+  return mutate(state, { t: 'used', card });
+}
+
+const FZ = { CARDS, ALL, XUMING, FILLER_ORDER, makeState, derive, recommend, applyPick, markDefeated, undo, setEmptyHp, setReviveUsed, setRound, markUsed };
+if (typeof module === 'object' && module.exports) module.exports = FZ;
+if (typeof window !== 'undefined') window.FZ = FZ;
+})();
+</script>
+
+<script id="fz-app">
+(function () {
+'use strict';
+const FZ = window.FZ;
+const LS_KEY = 'fzjh-lunjian-v1';
+const $ = (id) => document.getElementById(id);
+
+const JIAN_RED = ['顺手牵羊','趁火打劫','浑水摸鱼','摇尾乞怜','借刀杀人','釜底抽薪','暗中下毒','暗箭伤人','笑里藏刀','求助师门','攀亲带故'];
+const GREENS = ['让你三招','一丝不挂'];
+const QKS = ['巧舌如簧','打赏换人','金蝉脱壳'];
+const RRS = ['灵机一动','无中生有'];
+const VERDICT_TEXT = { pick: '就用', ok: '可以用', avoid: '不建议', invalid: '本轮无效', ban: '禁选' };
+
+let storageOK = true;
+let toastTimer = null;
+
+function todayStr() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function loadState() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (!raw) return null;
+    const s = JSON.parse(raw);
+    if (!s || s.v !== 1) return null;
+    return FZ.makeState(s);
+  } catch (e) { return null; }
+}
+function saveState() {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(state)); }
+  catch (e) { storageOK = false; }
+}
+
+let state = loadState() || FZ.makeState({ day: todayStr() });
+
+function toast(msg, ms) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), ms || 2600);
+}
+
+/* ---------- 渲染 ---------- */
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+function cardTag(card, d) {
+  const c = FZ.CARDS[card];
+  const tags = c.tags || [];
+  if (d.banned(card)) return '<span class="tag risk">禁选</span>';
+  if (card === d.heldLast) return '<span class="tag gold">留最后</span>';
+  if (card === '攀亲带故' && d.jianLeft.includes('攀亲带故')) return '<span class="tag gold">最先用</span>';
+  if (card === '求助师门' && state.reviveUsed && d.jinChanLeft) return '<span class="tag risk">暂缓</span>';
+  if (card === '饮鸩止渴' && !d.yinZhenSafe) return '<span class="tag risk">危险</span>';
+  if (tags.includes('risky')) return '<span class="tag risk">危险</span>';
+  if (tags.includes('xuming')) return '<span class="tag">续命</span>';
+  if (tags.includes('reroll')) return '<span class="tag">刷新</span>';
+  if (card === '金蝉脱壳' && state.reviveUsed) return '<span class="tag gold">补复活</span>';
+  if (c.cls === 'qingkong') return '<span class="tag">清空</span>';
+  return '';
+}
+
+function render() {
+  const d = FZ.derive(state);
+
+  // 顶栏
+  $('roundNum').textContent = '第' + state.round + '回合';
+
+  // 阶段行
+  const cnt = (arr) => arr.length;
+  $('phaseLine').innerHTML =
+    '阶段 <b>' + esc(d.phaseName) + '</b>　·　' +
+    '减人气 <b>' + d.jianLeft.length + '</b>　绿 <b>' + d.greensLeft.length + '</b>　清空 <b>' +
+    d.remaining.filter(n => FZ.CARDS[n].cls === 'qingkong').length + '</b>　刷新 <b>' + d.rerollsLeft.length + '</b>';
+
+  // 状态 chips
+  $('chipHp').textContent = state.emptyHp ? '空血 · 是' : '空血 · 否';
+  $('chipHp').className = 'chip' + (state.emptyHp ? ' warn-on' : '');
+  $('chipRevive').textContent = state.reviveUsed ? '复活 · 已用' : '复活 · 可用';
+  $('chipRevive').className = 'chip' + (state.reviveUsed ? ' warn-on' : ' good-on');
+
+  // 跨天提示
+  const stale = state.day && state.day !== todayStr() && !state.over;
+  $('dayBanner').classList.toggle('hidden', !stale);
+  if (stale) $('dayBannerText').textContent = '这是 ' + state.day + ' 的记录，今天继续打吗？';
+
+  // 结束面板
+  const over = $('overPanel');
+  over.classList.toggle('hidden', !state.over);
+  $('mainArea').classList.toggle('hidden', state.over);
+  $('advice').classList.toggle('hidden', state.over);
+  if (state.over) {
+    $('overStats').textContent = '打到第 ' + Math.max(1, state.round - 1) + ' 回合，共用了 ' +
+      state.history.filter(h => h.round !== 0).length + ' 张锦囊';
+    return;
+  }
+
+  // 候选区
+  const offered = state.offered || [];
+  let html = '';
+  if (d.remaining.length === 0) {
+    html = '<div class="empty-hint">35 张锦囊已全部用完。<br><b>建议直接收工</b>，每轮固定消耗，人气已到头。</div>';
+  } else {
+    const groups = [
+      ['减人气', 'red', JIAN_RED.filter(n => !d.usedAll.has(n))],
+      ['加人气', 'green', GREENS.filter(n => !d.usedAll.has(n))],
+      ['清空类', '', QKS.filter(n => !d.usedAll.has(n))],
+      ['刷新', '', RRS.filter(n => !d.usedAll.has(n))],
+      ['普通', '', FZ.FILLER_ORDER.filter(n => !d.usedAll.has(n))],
+    ];
+    for (const [title, cls, names] of groups) {
+      if (names.length === 0) continue;
+      html += '<div class="group"><div class="group-h ' + cls + '">' + title +
+        '<span class="cnt">' + names.length + '</span></div><div class="card-grid">';
+      for (const n of names) {
+        const sel = offered.includes(n) ? ' selected' : '';
+        const dim = d.banned(n) ? ' style="opacity:.45"' : '';
+        html += '<button class="card ' + cls + sel + '"' + dim + ' data-card="' + n + '">' + esc(n) + cardTag(n, d) + '</button>';
+      }
+      html += '</div></div>';
+    }
+    if (state.history.length > 0) {
+      html += '<div class="usedbox"><div class="group-h">已用 <span class="cnt">' + state.history.length + '</span></div><div class="hist">' +
+        state.history.map(h => '<b>' + esc(h.card) + '</b><i>' + (h.round === 0 ? '补录' : '第' + h.round + '轮') + '</i>').join('、') +
+        '</div></div>';
+    }
+  }
+  $('cardArea').innerHTML = html;
+
+  renderAdvice(d);
+}
+
+function renderAdvice(d) {
+  const box = $('advice');
+  const offered = state.offered || [];
+  box.classList.toggle('bloody', state.emptyHp);
+
+  if (offered.length === 0) {
+    box.innerHTML = '<div class="placeholder">' + (state.emptyHp ? '⚠ 空血中——点选本轮出现的锦囊，优先找续命' : '点选本轮游戏里出现的锦囊') + '</div>' +
+      '<div class="action-row"><button class="ghost-btn" data-act="undo">撤销一步</button>' +
+      '<button class="ghost-btn danger" data-act="defeated">被打败了</button></div>';
+    return;
+  }
+
+  const res = FZ.recommend(state, offered);
+  const top = res.ranked[0];
+  let html = '';
+  if (top.verdict === 'ban') {
+    html += '<div class="top-pick ban"><span class="label">本轮无合适选项</span><span class="name">可收工</span>' +
+      '<span class="why">' + esc(top.reason) + '</span></div>';
+  } else {
+    html += '<div class="top-pick"><span class="label">就 用</span><span class="name">' + esc(top.card) + '</span>' +
+      '<span class="why">' + esc(top.reason) + '</span>' +
+      '<button class="use-btn" data-use="' + esc(top.card) + '">用它</button></div>';
+  }
+  if (res.ranked.length > 1) {
+    html += '<div class="alt-list">' + res.ranked.slice(1).map((r, i) =>
+      '<div class="alt" style="animation-delay:' + (i * 40 + 60) + 'ms" data-use="' + esc(r.card) + '">' +
+      '<span class="v ' + r.verdict + '">' + VERDICT_TEXT[r.verdict] + '</span>' +
+      '<span class="n">' + esc(r.card) + '</span><span class="r">' + esc(r.reason) + '</span></div>').join('') + '</div>';
+  }
+  const warn = top.warn || (state.emptyHp && top.verdict !== 'ban' && !FZ.XUMING.includes(top.card) && !(FZ.CARDS[top.card].tags || []).includes('reroll')
+    ? '本轮空血且没给续命锦囊，很可能被打败——若被打败请点「被打败了」' : null);
+  if (warn) html += '<div class="warn-line">⚠ ' + esc(warn) + '</div>';
+  else if (state.emptyHp) html += '<div class="warn-line gold">⚠ 空血中，续命优先</div>';
+  html += '<div class="action-row"><button class="ghost-btn" data-act="undo">撤销一步</button>' +
+    '<button class="ghost-btn danger" data-act="defeated">被打败了</button>' +
+    '<button class="ghost-btn" data-act="clear">重选</button></div>';
+  box.innerHTML = html;
+}
+
+/* ---------- 交互 ---------- */
+document.addEventListener('click', (e) => {
+  const cardBtn = e.target.closest('[data-card]');
+  if (cardBtn) {
+    const card = cardBtn.getAttribute('data-card');
+    if (state.offered.includes(card)) {
+      state.offered = state.offered.filter(n => n !== card);
+    } else {
+      state.offered = state.offered.concat([card]);
+    }
+    saveState(); render();
+    return;
+  }
+  const useBtn = e.target.closest('[data-use]');
+  if (useBtn) {
+    const card = useBtn.getAttribute('data-use');
+    try {
+      const r = FZ.applyPick(state, card);
+      state = r.state;
+      saveState(); render();
+      if (r.messages.length) toast(r.messages.join('；'));
+    } catch (err) { toast(err.message); }
+    return;
+  }
+  const actBtn = e.target.closest('[data-act]');
+  if (actBtn) {
+    const act = actBtn.getAttribute('data-act');
+    if (act === 'undo') {
+      const prev = FZ.undo(state);
+      if (!prev) { toast('已经是最初状态了'); return; }
+      state = prev; saveState(); render();
+    } else if (act === 'clear') {
+      state.offered = []; saveState(); render();
+    } else if (act === 'defeated') {
+      const r = FZ.markDefeated(state);
+      state = r.state; saveState(); render();
+      if (r.messages.length) toast(r.messages.join('；'));
+    } else if (act === 'continueDay') {
+      state.day = todayStr(); saveState(); render();
+    } else if (act === 'resetDay') {
+      resetGame();
+    } else if (act === 'reset') {
+      if (confirm('确定重开本场？当前进度会清空。')) resetGame();
+    }
+    return;
+  }
+});
+
+$('chipHp').addEventListener('click', () => {
+  state = FZ.setEmptyHp(state, !state.emptyHp); saveState(); render();
+});
+$('chipRevive').addEventListener('click', () => {
+  state = FZ.setReviveUsed(state, !state.reviveUsed); saveState(); render();
+});
+$('roundMinus').addEventListener('click', () => {
+  state = FZ.setRound(state, state.round - 1); saveState(); render();
+});
+$('roundPlus').addEventListener('click', () => {
+  state = FZ.setRound(state, state.round + 1); saveState(); render();
+});
+$('menuBtn').addEventListener('click', () => openSheet('menu'));
+$('closeSheet').addEventListener('click', closeSheet);
+$('overlay').addEventListener('click', closeSheet);
+$('dayContinue').addEventListener('click', () => {
+  state.day = todayStr(); saveState(); render();
+});
+$('dayReset').addEventListener('click', () => {
+  if (confirm('放弃这条旧记录，重开本场？')) resetGame();
+});
+$('overUndo').addEventListener('click', () => {
+  const prev = FZ.undo(state);
+  if (!prev) { toast('没有可撤销的操作'); return; }
+  state = prev; saveState(); render();
+});
+$('overReset').addEventListener('click', () => {
+  if (confirm('重开本场？')) resetGame();
+});
+$('overLog').addEventListener('click', () => openSheet('log'));
+
+function resetGame() {
+  state = FZ.makeState({ day: todayStr() });
+  saveState(); render(); closeSheet();
+}
+
+/* ---------- 弹层 ---------- */
+let sheetMode = null;
+function openSheet(mode) {
+  sheetMode = mode;
+  const sh = $('sheet');
+  $('overlay').classList.add('show');
+  sh.classList.add('show');
+  const rules = $('sheetRules'), log = $('sheetLog'), menu = $('sheetMenu'), codex = $('sheetCodex');
+  rules.classList.add('hidden'); log.classList.add('hidden'); menu.classList.add('hidden'); codex.classList.add('hidden');
+  if (mode === 'rules') {
+    rules.classList.remove('hidden');
+    const body = rules.querySelector('.sheet-body-rules');
+    if (body) body.scrollTop = 0;
+  } else if (mode === 'log') {
+    $('logList').innerHTML = state.history.length === 0
+      ? '<p>还没用过锦囊。</p>'
+      : '<p>' + state.history.map((h, i) => (i + 1) + '. <b>' + esc(h.card) + '</b>' + (h.round === 0 ? '（补录）' : '（第' + h.round + '轮）')).join('<br>') + '</p>';
+    log.classList.remove('hidden');
+  } else if (mode === 'codex') {
+    codex.classList.remove('hidden');
+  } else {
+    menu.classList.remove('hidden');
+  }
+}
+function closeSheet() {
+  sheetMode = null;
+  $('overlay').classList.remove('show');
+  $('sheet').classList.remove('show');
+}
+
+$('openRules').addEventListener('click', () => openSheet('rules'));
+$('openLog').addEventListener('click', () => openSheet('log'));
+$('openCodex').addEventListener('click', () => { renderCodex(); openSheet('codex'); });
+$('resetGame').addEventListener('click', () => {
+  if (confirm('确定重开本场？当前进度会清空。')) resetGame();
+});
+
+function renderCodex() {
+  $('codexList').innerHTML = FZ.ALL.map(n => {
+    const c = FZ.CARDS[n];
+    const cls = c.color === 'red' ? 'red' : c.color === 'green' ? 'green' : '';
+    return '<div class="krow"><div><b class="n">' + esc(n) + '</b> <span style="font-size:11px;color:var(--paper-faint)">' +
+      ({ jian: '减人气', jia: '加人气', qingkong: '清空', putong: '普通' }[c.cls]) + '</span><br>' +
+      '<span style="font-size:12.5px;color:var(--paper-dim)">' + esc(c.desc) + '</span></div>' +
+      '<button class="ghost-btn" style="min-width:88px;flex:none" data-mark="' + esc(n) + '">标为已用</button></div>';
+  }).join('');
+}
+$('codexList').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-mark]');
+  if (!b) return;
+  const card = b.getAttribute('data-mark');
+  try {
+    state = FZ.markUsed(state, card);
+    saveState(); render();
+    toast('已把「' + card + '」标记为已用');
+  } catch (err) { toast(err.message); }
+});
+
+// 存储不可用提示
+if (!storageOK) toast('此浏览器不允许本地存储，状态不会保存', 4000);
+
+window.addEventListener('pagehide', saveState);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveState(); });
+
+render();
+})();
+</script>
+</body>
+</html>
