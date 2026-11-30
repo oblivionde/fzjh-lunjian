@@ -324,7 +324,7 @@ body {
       <p><b>顺序要点</b>：攀亲带故最先用；浑水摸鱼（扣10%）留作最后一个减人气锦囊，其次摇尾乞怜。最后一个红的扣减会一直带到绿之后，所以扣得最少的留最后。</p>
       <p><b>垫清空类</b>：只剩最后一个减人气锦囊时，若红没出现而清空类（打赏换人/巧舌如簧/金蝉脱壳）出现了，可以先垫它——下一轮红不扣人气。</p>
       <p><b>刷新</b>：无中生有/灵机一动缺什么刷什么——清红期没出红就刷，找绿期没出绿就刷。刷新不消耗回合。</p>
-      <p><b>保命</b>：被打败可复活一次，第二次被打败本场结束。求助师门/饮鸩止渴可能送命——复活没了就等金蝉脱壳补回再用；金蝉也没了这两张禁选。饮鸩止渴后下一轮空血，务必接灵丹妙药/九转大还（解除）或瞒天过海/打草惊蛇（只保一轮）。</p>
+      <p><b>保命</b>：被打败可复活一次，第二次被打败本场结束。求助师门/饮鸩止渴可能送命——复活没了就等金蝉脱壳补回再用；金蝉也没了这两张禁选。饮鸩止渴后下一轮空血，务必接灵丹妙药/九转大还/金蝉脱壳（解除）或瞒天过海/打草惊蛇（只保一轮）。</p>
       <p><b>大忌</b>：清空类之后那一轮不要用绿锦囊（无效）；两个绿用完之后也不要再碰清空类。</p>
     </div>
   </div>
@@ -475,8 +475,8 @@ function recommend(state, offered) {
         item.slot = xi;
         if (card === '灵丹妙药') item.reason = '立即解除空血';
         else if (card === '九转大还') item.reason = '下一回合恢复满血，解除空血';
-        else if (card === '金蝉脱壳') { item.reason = '离场可回血（攻略说法，未经实测）'; item.warn = '离场回血未经实测，若无效请点「被打败了」'; }
-        else { item.reason = '只保本轮不敗'; item.warn = '下一轮仍是空血，还要续命！'; }
+        else if (card === '金蝉脱壳') { item.reason = '离场回血，当轮回满血、解除空血'; }
+        else { item.reason = '只保本轮不败'; item.warn = '下一轮仍是空血，还要续命！'; }
         return item;
       }
       if (tags.includes('reroll') && xumingSorted.length > 0) {
@@ -612,7 +612,7 @@ function applyPickCore(state, card) {
     next.round = state.round + 1;
     if (card === '饮鸩止渴') { next.emptyHp = true; messages.push('下一轮空血！务必优先续命锦囊'); }
     if (card === '灵丹妙药' || card === '九转大还') next.emptyHp = false;
-    if (card === '金蝉脱壳') { next.reviveUsed = false; messages.push('金蝉脱壳：复活机会已补回'); }
+    if (card === '金蝉脱壳') { next.reviveUsed = false; next.emptyHp = false; messages.push('金蝉脱壳：复活机会已补回，血量已回满'); }
     if (card === '求助师门') messages.push('师傅若被打下台，请点「被打败了」');
   }
   return { state: next, messages };
@@ -628,7 +628,8 @@ function markDefeatedCore(state) {
   const next = Object.assign({}, state);
   if (!next.reviveUsed) {
     next.reviveUsed = true;
-    return { state: next, messages: ['已用掉复活机会。若金蝉脱壳还没用，下一轮优先选它补回'] };
+    next.emptyHp = false;
+    return { state: next, messages: ['已用掉复活机会：本轮半血，下一轮回满。金蝉脱壳出现时优先选它补回'] };
   }
   next.over = true;
   return { state: next, messages: ['第二次被打败，本场结束。可撤销或重开'] };

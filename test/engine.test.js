@@ -102,6 +102,23 @@ test('饮鸩止渴置空血，灵丹/九转解除', () => {
   assert.strictEqual(s.emptyHp, false);
 });
 
+test('被打败触发复活后不再空血', () => {
+  // 已实测：复活后本轮血量恢复一半、下一轮回满，空血自动解除
+  const s = FZ.applyPick(FZ.makeState({}), '饮鸩止渴').state;   // 第 2 轮，空血
+  assert.strictEqual(s.emptyHp, true);
+  const r = FZ.markDefeated(s);
+  assert.strictEqual(r.state.reviveUsed, true);
+  assert.strictEqual(r.state.emptyHp, false, '复活后应解除空血');
+});
+
+test('金蝉脱壳用掉后解除空血', () => {
+  // 已实测：金蝉脱壳用掉后当轮回满血
+  const s = FZ.applyPick(FZ.makeState({}), '饮鸩止渴').state;   // 第 2 轮，空血
+  assert.strictEqual(s.emptyHp, true);
+  const next = FZ.applyPick(s, '金蝉脱壳').state;
+  assert.strictEqual(next.emptyHp, false, '金蝉脱壳后应解除空血');
+});
+
 // --- 随机对局不变量 ---
 function mulberry32(seed) {
   return function () {
