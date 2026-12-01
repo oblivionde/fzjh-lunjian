@@ -257,6 +257,24 @@ body {
 }
 .toast.show { opacity: 1; bottom: 216px; }
 .hidden { display: none !important; }
+
+/* ---------- 记录 / 留档 / 复制 ---------- */
+.rec-head b { color: var(--gold); font-weight: 500; }
+.rec-line { font-size: 13px; line-height: 1.9; color: var(--paper-dim); }
+.rec-line.dev { color: var(--gold); }
+.pop-row { max-width: 280px; margin: 14px auto 0; text-align: left; }
+.pop-row label { display: block; font-size: 12px; color: var(--paper-dim); margin-bottom: 4px; }
+.pop-row input {
+  width: 100%; min-height: 42px; padding: 0 12px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--ink2); color: var(--paper);
+  font-size: 16px; user-select: text; -webkit-user-select: text;
+}
+.copy-fallback {
+  position: fixed; left: 10px; right: 10px; bottom: 10px; height: 45vh; z-index: 60;
+  background: var(--ink2); color: var(--paper); border: 1px solid var(--line);
+  border-radius: 10px; padding: 10px; font-size: 13px; line-height: 1.7;
+  user-select: text; -webkit-user-select: text;
+}
 </style>
 </head>
 <body>
@@ -290,12 +308,17 @@ body {
 
   <div class="over-panel hidden" id="overPanel">
     <div style="font-size:44px">🏮</div>
-    <div class="big">本场结束</div>
+    <div class="big" id="overTitle">本场结束</div>
     <p id="overStats"></p>
+    <div class="pop-row">
+      <label for="popInput">最终人气（选填）</label>
+      <input id="popInput" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="只记你填的数字，随记录导出">
+    </div>
     <p style="margin-top:8px;font-size:12.5px;color:var(--paper-faint)">按攻略，人气每周二晚 8 点结算，超 1000 有保底奖励。</p>
     <div class="action-row" style="max-width:320px;margin:18px auto 0">
       <button class="ghost-btn" id="overUndo">撤销最后一手</button>
       <button class="ghost-btn" id="overLog">本场记录</button>
+      <button class="ghost-btn" id="overCopy">复制记录</button>
     </div>
     <div class="action-row" style="max-width:320px;margin:10px auto 0">
       <button class="ghost-btn danger" id="overReset">重开一场</button>
@@ -314,6 +337,7 @@ body {
     <button class="menu-item" id="openRules">攻略要点</button>
     <button class="menu-item" id="openCodex">锦囊图鉴 · 补录</button>
     <button class="menu-item" id="openLog">本场记录</button>
+    <button class="menu-item" id="openHistory">历史对局</button>
     <button class="menu-item danger" id="resetGame">重开本场</button>
   </div>
 
@@ -326,12 +350,22 @@ body {
       <p><b>刷新</b>：无中生有/灵机一动缺什么刷什么——清红期没出红就刷，找绿期没出绿就刷。刷新不消耗回合。</p>
       <p><b>保命</b>：被打败可复活一次，第二次被打败本场结束。求助师门/饮鸩止渴可能送命——复活没了就等金蝉脱壳补回再用；金蝉也没了这两张禁选。饮鸩止渴后下一轮空血，务必接灵丹妙药/九转大还/金蝉脱壳（解除）或瞒天过海/打草惊蛇（只保一轮）。</p>
       <p><b>大忌</b>：清空类之后那一轮不要用绿锦囊（无效）；两个绿用完之后也不要再碰清空类。</p>
+      <p><b>锦囊用完</b>：对局不会结束——没锦囊也能继续打，每轮胜利照样加人气，第 50 轮起不加；打到第 49 轮再收工。</p>
     </div>
   </div>
 
   <div id="sheetLog" class="hidden">
     <h3>本场记录</h3>
     <div id="logList"></div>
+  </div>
+
+  <div id="sheetHistory" class="hidden">
+    <h3>历史对局</h3>
+    <div id="historyList"></div>
+    <div class="action-row" style="margin-top:12px">
+      <button class="ghost-btn" id="copyAllHistory">复制全部</button>
+      <button class="ghost-btn danger" id="clearHistory">清空历史</button>
+    </div>
   </div>
 
   <div id="sheetCodex" class="hidden">
@@ -341,6 +375,7 @@ body {
 </div>
 
 <div class="toast" id="toast"></div>
+<textarea id="copyFallback" class="copy-fallback hidden" readonly></textarea>
 
 <script id="fz-engine">
 (function () {
@@ -585,15 +620,27 @@ function recommend(state, offered) {
 // ==================== 状态操作 ====================
 // 撤销 = 操作日志 + 重放（快照嵌套会让字符串爆炸，日志重放体积恒定）
 function makeState(overrides) {
-  const base = { v: 1, round: 1, history: [], reviveUsed: false, emptyHp: false, over: false, offered: [], day: '', log: [] };
+  const base = { v: 1, round: 1, history: [], reviveUsed: false, emptyHp: false, over: false, endBy: null,
+    offered: [], day: '', pop: '', log: [] };
   const s = Object.assign(base, overrides || {});
   if (overrides == null || overrides.round === undefined) s.round = 1 + s.history.filter(h => !isReroll(h.card) && h.round !== 0).length;
   if (!Array.isArray(s.log)) s.log = [];
+  if (s.pop == null) s.pop = '';
   return s;
 }
 
 function withLog(state, entry) {
-  return Object.assign({}, state, { log: (state.log || []).concat([entry]).slice(-120) });
+  return Object.assign({}, state, { log: (state.log || []).concat([entry]) });
+}
+
+// 从头重放一段操作日志（undo 与对局记录 record 共用）
+function replay(log, base) {
+  let s = makeState(base || {});
+  for (const e of log) {
+    s = withLog(s, e);
+    s = applyOp(s, e);
+  }
+  return s;
 }
 
 // 纯转移，不记日志（undo 重放用）
@@ -618,10 +665,28 @@ function applyPickCore(state, card) {
   return { state: next, messages };
 }
 
-function applyPick(state, card) {
+// offered 可省略（取 state.offered），把本轮点选与当时的首选推荐一起写进日志，供对局记录回溯
+function applyPick(state, card, offered) {
   if (state.over) throw new Error('本场已结束');
-  const withEntry = withLog(state, { t: 'pick', card });
-  return applyPickCore(withEntry, card);
+  const off = (offered === undefined ? (state.offered || []) : offered).filter(n => !!CARDS[n]).slice();
+  const rec = off.length > 0 ? recommend(state, off).ranked[0].card : null;
+  return applyPickCore(withLog(state, { t: 'pick', card, offered: off, rec }), card);
+}
+
+// ---- 空过（没出锦囊也打赢了）与收工 ----
+function passCore(state) {
+  return Object.assign({}, state, { round: state.round + 1, offered: [] });
+}
+function finishCore(state) {
+  return Object.assign({}, state, { over: true, endBy: 'finish', offered: [] });
+}
+function passRound(state) {
+  if (state.over) throw new Error('本场已结束');
+  return { state: mutate(state, { t: 'pass' }), messages: [] };
+}
+function finishRun(state) {
+  if (state.over) throw new Error('本场已结束');
+  return { state: mutate(state, { t: 'finish' }), messages: ['已收工'] };
 }
 
 function markDefeatedCore(state) {
@@ -632,6 +697,7 @@ function markDefeatedCore(state) {
     return { state: next, messages: ['已用掉复活机会：本轮半血，下一轮回满。金蝉脱壳出现时优先选它补回'] };
   }
   next.over = true;
+  next.endBy = 'defeat';
   return { state: next, messages: ['第二次被打败，本场结束。可撤销或重开'] };
 }
 
@@ -643,18 +709,16 @@ function markDefeated(state) {
 function undo(state) {
   const log = state.log || [];
   if (log.length === 0) return null;
-  let s = makeState({ day: state.day });
-  for (const e of log.slice(0, -1)) {
-    s = withLog(s, e);
-    s = applyOp(s, e);
-  }
-  return s;
+  // pop 和 day 一样是界面直改的元数据，不进日志，撤销时显式带上
+  return replay(log.slice(0, -1), { day: state.day, pop: state.pop });
 }
 
 function applyOp(s, e) {
   switch (e.t) {
     case 'pick': return applyPickCore(s, e.card).state;
     case 'defeat': return markDefeatedCore(s).state;
+    case 'pass': return passCore(s);
+    case 'finish': return finishCore(s);
     case 'emptyHp': return Object.assign({}, s, { emptyHp: !!e.v });
     case 'revive': return Object.assign({}, s, { reviveUsed: !!e.v });
     case 'round': return Object.assign({}, s, { round: Math.max(1, e.v | 0) });
@@ -674,7 +738,114 @@ function markUsed(state, card) {
   return mutate(state, { t: 'used', card });
 }
 
-const FZ = { CARDS, ALL, XUMING, FILLER_ORDER, makeState, derive, recommend, applyPick, markDefeated, undo, setEmptyHp, setReviveUsed, setRound, markUsed };
+// ==================== 对局记录 ====================
+// 对局记录 = 重放操作日志。src 可以是当前 state，也可以是历史对局条目（{ log, day, pop, endBy }）。
+function record(src) {
+  const log = Array.isArray(src.log) ? src.log : [];
+  let s = makeState({});
+  const events = [];
+  for (const e of log) {
+    const roundBefore = s.round;
+    if (e.t === 'pick') {
+      s = applyOp(s, e);
+      const last = s.history[s.history.length - 1];
+      events.push({ t: 'pick', round: last ? last.round : roundBefore, card: e.card,
+        offered: Array.isArray(e.offered) ? e.offered.slice() : null,
+        rec: typeof e.rec === 'string' ? e.rec : null,
+        reroll: isReroll(e.card) });
+    } else if (e.t === 'pass') {
+      events.push({ t: 'pass', round: roundBefore });
+      s = applyOp(s, e);
+    } else if (e.t === 'defeat') {
+      s = applyOp(s, e);
+      events.push({ t: 'defeat', round: roundBefore, final: s.over });
+    } else if (e.t === 'finish') {
+      events.push({ t: 'finish', round: roundBefore });
+      s = applyOp(s, e);
+    } else if (e.t === 'used') {
+      events.push({ t: 'used', round: roundBefore, card: e.card });
+      s = applyOp(s, e);
+    } else if (e.t === 'round') {
+      const to = Math.max(1, e.v | 0);
+      if (to !== roundBefore) events.push({ t: 'fix', round: roundBefore, what: '回合', from: roundBefore, to: to });
+      s = applyOp(s, e);
+    } else if (e.t === 'emptyHp') {
+      const to = !!e.v;
+      if (to !== s.emptyHp) events.push({ t: 'fix', round: roundBefore, what: '空血', from: s.emptyHp, to: to });
+      s = applyOp(s, e);
+    } else if (e.t === 'revive') {
+      const to = !!e.v;
+      if (to !== s.reviveUsed) events.push({ t: 'fix', round: roundBefore, what: '复活', from: s.reviveUsed, to: to });
+      s = applyOp(s, e);
+    } else {
+      s = applyOp(s, e);
+    }
+  }
+  const endBy = src.endBy != null ? src.endBy : s.endBy;
+  const pickEvents = events.filter(e => e.t === 'pick');
+  const rerolls = pickEvents.filter(e => e.reroll).length;
+  const passes = events.filter(e => e.t === 'pass').length;
+  const played = pickEvents.filter(e => !e.reroll).length + passes;
+  const maxRound = endBy === 'finish' ? Math.max(1, s.round - 1) : s.round;
+  const meta = { day: src.day || '', pop: typeof src.pop === 'string' ? src.pop : '',
+    over: s.over, endBy: endBy, played: played, maxRound: maxRound,
+    picks: pickEvents.length, rerolls: rerolls, passes: passes,
+    truncated: Array.isArray(src.history) && src.history.length !== s.history.length };
+  meta.ending = endBy === 'finish' ? '打完' + played + '轮后收工'
+    : endBy === 'reset' ? '打完' + played + '轮后重开'
+    : s.over ? '打到第' + maxRound + '轮被打败'
+    : '进行到第' + maxRound + '轮';
+  meta.summary = meta.ending;
+  return { meta: meta, events: events };
+}
+
+// 导出文本：一行一个事件，供「本场记录」展示与复制（格式由测试逐字锁定）
+function recordText(src) {
+  const r = record(src);
+  const meta = r.meta, events = r.events;
+  let head = '论剑记录';
+  if (meta.day) head += ' ' + meta.day;
+  head += '｜' + meta.ending + '｜锦囊' + meta.picks + '张';
+  if (meta.rerolls > 0) head += '（刷新' + meta.rerolls + '）';
+  if (meta.pop) head += '｜最终人气' + meta.pop;
+  if (meta.truncated) head += '｜早期操作记录已丢失';
+  const lines = [head];
+  let i = 0;
+  while (i < events.length) {
+    const e = events[i];
+    if (e.t === 'pass') {
+      let lastRound = e.round;
+      while (i + 1 < events.length && events[i + 1].t === 'pass' && events[i + 1].round === lastRound + 1) {
+        i++; lastRound = events[i].round;
+      }
+      lines.push(e.round === lastRound
+        ? '第' + e.round + '轮｜无锦囊，直接打过'
+        : '第' + e.round + '～' + lastRound + '轮｜无锦囊，直接打过（' + (lastRound - e.round + 1) + '轮）');
+    } else if (e.t === 'pick') {
+      let line = '第' + e.round + '轮｜出：' + (e.offered && e.offered.length > 0 ? e.offered.join('、') : '未记录');
+      line += '｜用：' + e.card;
+      line += '｜荐：' + (e.rec || '未记录');
+      if (e.reroll) line += '｜刷新';
+      if (e.rec && e.rec !== e.card) line += '｜未按推荐';
+      lines.push(line);
+    } else if (e.t === 'defeat') {
+      lines.push('第' + e.round + '轮｜被打败（' + (e.final ? '第二次，本场结束' : '用掉复活') + '）');
+    } else if (e.t === 'used') {
+      lines.push('第' + e.round + '轮｜补录：' + e.card);
+    } else if (e.t === 'finish') {
+      lines.push('第' + e.round + '轮｜收工');
+    } else if (e.t === 'fix') {
+      if (e.what === '回合') lines.push('第' + e.round + '轮｜手动校正：回合 ' + e.from + '→' + e.to);
+      else if (e.what === '空血') lines.push('第' + e.round + '轮｜手动标记：空血 ' + (e.to ? '开' : '关'));
+      else lines.push('第' + e.round + '轮｜手动标记：复活 ' + (e.to ? '已用' : '恢复可用'));
+    }
+    i++;
+  }
+  return lines.join('\n');
+}
+
+const FZ = { CARDS, ALL, XUMING, FILLER_ORDER, makeState, derive, recommend, applyPick, markDefeated, undo,
+  passRound, finishRun, record, recordText, setEmptyHp, setReviveUsed, setRound, markUsed };
 if (typeof module === 'object' && module.exports) module.exports = FZ;
 if (typeof window !== 'undefined') window.FZ = FZ;
 })();
@@ -722,6 +893,76 @@ function toast(msg, ms) {
   t.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), ms || 2600);
+}
+
+/* ---------- 逐轮记录 ---------- */
+// 本轮应点张数：用了灵机一动后是 6 张，其余 3 张；牌不够按剩余算
+function expectedTaps(d) {
+  const last = state.history[state.history.length - 1];
+  return Math.min(last && last.card === '灵机一动' ? 6 : 3, d.remaining.length);
+}
+
+function nowStr() {
+  const d = new Date();
+  return todayStr() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+
+// 复制：iOS 的 file:// 和主屏模式下 navigator.clipboard 常不可用，先走同步 execCommand；
+// 都失败时把文本留在 #copyFallback 里全选，让用户长按手动复制
+function copyText(text) {
+  const ta = $('copyFallback');
+  ta.value = text;
+  ta.classList.remove('hidden');
+  ta.focus();
+  ta.select();
+  ta.setSelectionRange(0, text.length);
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+  if (ok) {
+    ta.classList.add('hidden');
+    ta.blur();
+    toast('已复制 ' + text.split('\n').length + ' 行');
+    return;
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => {
+      ta.classList.add('hidden');
+      toast('已复制');
+    }, () => {
+      ta.select();
+      toast('自动复制失败——文本已全选，请长按手动复制', 5000);
+    });
+    return;
+  }
+  toast('文本已全选，请长按手动复制', 5000);
+}
+
+// ---- 历史对局留档：重开时写入，本机保留最近 30 场 ----
+const HIST_KEY = 'fzjh-lunjian-history-v1';
+function loadHistory() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(HIST_KEY) || '[]');
+    return Array.isArray(arr) ? arr.filter(e => e && Array.isArray(e.log)) : [];
+  } catch (e) { return []; }
+}
+function saveHistory(list) {
+  try { localStorage.setItem(HIST_KEY, JSON.stringify(list)); return true; }
+  catch (e) { return false; }
+}
+function archiveRun() {
+  if (!state.log || state.log.length === 0) return;
+  const entry = {
+    at: nowStr(),
+    day: state.day || '',
+    endBy: state.endBy || (state.over ? 'defeat' : 'reset'),
+    pop: state.pop || '',
+    log: state.log,
+  };
+  let list = loadHistory().concat([entry]).slice(-30);
+  if (!saveHistory(list)) {
+    list = list.slice(-10);
+    if (!saveHistory(list)) toast('本地存储已满，本场没能留档');
+  }
 }
 
 /* ---------- 渲染 ---------- */
@@ -773,8 +1014,14 @@ function render() {
   $('mainArea').classList.toggle('hidden', state.over);
   $('advice').classList.toggle('hidden', state.over);
   if (state.over) {
-    $('overStats').textContent = '打到第 ' + Math.max(1, state.round - 1) + ' 回合，共用了 ' +
-      state.history.filter(h => h.round !== 0).length + ' 张锦囊';
+    const meta = FZ.record(state).meta;
+    $('overTitle').textContent = state.endBy === 'finish' ? '收工' : '本场结束';
+    let stats = '打到第 ' + meta.maxRound + ' 轮，共用了 ' + meta.picks + ' 张锦囊';
+    if (meta.rerolls > 0) stats += '（其中刷新 ' + meta.rerolls + ' 张）';
+    if (meta.passes > 0) stats += '，空过 ' + meta.passes + ' 轮';
+    $('overStats').textContent = stats;
+    const pi = $('popInput');
+    if (pi.value !== (state.pop || '')) pi.value = state.pop || '';
     return;
   }
 
@@ -782,7 +1029,10 @@ function render() {
   const offered = state.offered || [];
   let html = '';
   if (d.remaining.length === 0) {
-    html = '<div class="empty-hint">35 张锦囊已全部用完。<br><b>建议直接收工</b>，每轮固定消耗，人气已到头。</div>';
+    const wins = state.round - 1;
+    html = wins >= 49
+      ? '<div class="empty-hint">35 张锦囊已全部用完，<b>对局还没结束</b>。<br>已打满 <b>49</b> 轮——第 50 轮起胜利不再加人气，可以收工了。</div>'
+      : '<div class="empty-hint">35 张锦囊已全部用完，<b>对局还没结束</b>。<br>没有锦囊也能继续打，每轮胜利仍然加人气；第 50 轮起不再加。<br>已打 <b>' + wins + '</b> / 49 轮</div>';
   } else {
     const groups = [
       ['减人气', 'red', JIAN_RED.filter(n => !d.usedAll.has(n))],
@@ -819,9 +1069,19 @@ function renderAdvice(d) {
   box.classList.toggle('bloody', state.emptyHp);
 
   if (offered.length === 0) {
-    box.innerHTML = '<div class="placeholder">' + (state.emptyHp ? '⚠ 空血中——点选本轮出现的锦囊，优先找续命' : '点选本轮游戏里出现的锦囊') + '</div>' +
-      '<div class="action-row"><button class="ghost-btn" data-act="undo">撤销一步</button>' +
+    const exhausted = d.remaining.length === 0;
+    const canPass = exhausted && state.round <= 49;
+    let html = '<div class="placeholder">' + (exhausted
+      ? (canPass ? '锦囊已用完——打赢本轮就点「下一轮」，打到 49 轮再收工' : '已到第 50 轮，胜利不再加人气，可以收工了')
+      : (state.emptyHp ? '⚠ 空血中——点选本轮出现的锦囊，优先找续命' : '点选本轮游戏里出现的锦囊')) + '</div>';
+    if (exhausted) {
+      html += '<div class="action-row">' + (canPass
+        ? '<button class="use-btn" data-act="pass">打赢了，下一轮</button><button class="ghost-btn" data-act="finish">收工</button>'
+        : '<button class="use-btn" data-act="finish">收工</button>') + '</div>';
+    }
+    html += '<div class="action-row"><button class="ghost-btn" data-act="undo">撤销一步</button>' +
       '<button class="ghost-btn danger" data-act="defeated">被打败了</button></div>';
+    box.innerHTML = html;
     return;
   }
 
@@ -829,8 +1089,9 @@ function renderAdvice(d) {
   const top = res.ranked[0];
   let html = '';
   if (top.verdict === 'ban') {
-    html += '<div class="top-pick ban"><span class="label">本轮无合适选项</span><span class="name">可收工</span>' +
-      '<span class="why">' + esc(top.reason) + '</span></div>';
+    html += '<div class="top-pick ban"><span class="label">只剩禁选项</span><span class="name">' + esc(top.card) + '</span>' +
+      '<span class="why">' + esc(top.reason) + '；先把本轮出的牌点全再定</span>' +
+      '<button class="ghost-btn danger" data-use="' + esc(top.card) + '">仍要用它</button></div>';
   } else {
     html += '<div class="top-pick"><span class="label">就 用</span><span class="name">' + esc(top.card) + '</span>' +
       '<span class="why">' + esc(top.reason) + '</span>' +
@@ -846,6 +1107,9 @@ function renderAdvice(d) {
     ? '本轮空血且没给续命锦囊，很可能被打败——若被打败请点「被打败了」' : null);
   if (warn) html += '<div class="warn-line">⚠ ' + esc(warn) + '</div>';
   else if (state.emptyHp) html += '<div class="warn-line gold">⚠ 空血中，续命优先</div>';
+  else if (top.verdict !== 'ban' && offered.length < expectedTaps(d)) {
+    html += '<div class="warn-line gold">已点 ' + offered.length + ' / ' + expectedTaps(d) + ' 张——点满再「用它」，记录才完整</div>';
+  }
   html += '<div class="action-row"><button class="ghost-btn" data-act="undo">撤销一步</button>' +
     '<button class="ghost-btn danger" data-act="defeated">被打败了</button>' +
     '<button class="ghost-btn" data-act="clear">重选</button></div>';
@@ -853,6 +1117,15 @@ function renderAdvice(d) {
 }
 
 /* ---------- 交互 ---------- */
+// 防连点：新按钮原地重绘，350ms 内的第二下会点到别处（如「用它」→「被打败了」）
+let lastActAt = 0;
+function tooFast() {
+  const now = Date.now();
+  if (now - lastActAt < 350) return true;
+  lastActAt = now;
+  return false;
+}
+
 document.addEventListener('click', (e) => {
   const cardBtn = e.target.closest('[data-card]');
   if (cardBtn) {
@@ -867,7 +1140,13 @@ document.addEventListener('click', (e) => {
   }
   const useBtn = e.target.closest('[data-use]');
   if (useBtn) {
+    if (tooFast()) return;
     const card = useBtn.getAttribute('data-use');
+    const d0 = FZ.derive(state);
+    const exp = expectedTaps(d0);
+    if (d0.remaining.length > 0 && exp > (state.offered || []).length) {
+      if (!confirm('本轮游戏里出现了 ' + exp + ' 张锦囊，页面只点了 ' + (state.offered || []).length + ' 张，记录会不完整。仍要用「' + card + '」吗？')) return;
+    }
     try {
       const r = FZ.applyPick(state, card);
       state = r.state;
@@ -885,10 +1164,25 @@ document.addEventListener('click', (e) => {
       state = prev; saveState(); render();
     } else if (act === 'clear') {
       state.offered = []; saveState(); render();
-    } else if (act === 'defeated') {
-      const r = FZ.markDefeated(state);
-      state = r.state; saveState(); render();
-      if (r.messages.length) toast(r.messages.join('；'));
+    } else if (act === 'pass' || act === 'finish' || act === 'defeated') {
+      if (tooFast()) return;
+      try {
+        if (act === 'pass') {
+          const r = FZ.passRound(state);
+          state = r.state; saveState(); render();
+          toast('第 ' + state.round + ' 回合');
+        } else if (act === 'finish') {
+          const r = FZ.finishRun(state);
+          state = r.state; saveState(); render();
+          if (r.messages.length) toast(r.messages.join('；'));
+        } else {
+          const r = FZ.markDefeated(state);
+          state = r.state; saveState(); render();
+          if (r.messages.length) toast(r.messages.join('；'));
+        }
+      } catch (err) { toast(err.message); }
+    } else if (act === 'copyRecord') {
+      copyText(FZ.recordText(state));
     } else if (act === 'continueDay') {
       state.day = todayStr(); saveState(); render();
     } else if (act === 'resetDay') {
@@ -930,8 +1224,15 @@ $('overReset').addEventListener('click', () => {
   if (confirm('重开本场？')) resetGame();
 });
 $('overLog').addEventListener('click', () => openSheet('log'));
+$('overCopy').addEventListener('click', () => copyText(FZ.recordText(state)));
+$('popInput').addEventListener('change', () => {
+  const v = $('popInput').value.replace(/\D/g, '').slice(0, 6);
+  $('popInput').value = v;
+  if ((state.pop || '') !== v) { state.pop = v; saveState(); }
+});
 
 function resetGame() {
+  archiveRun();
   state = FZ.makeState({ day: todayStr() });
   saveState(); render(); closeSheet();
 }
@@ -943,17 +1244,26 @@ function openSheet(mode) {
   const sh = $('sheet');
   $('overlay').classList.add('show');
   sh.classList.add('show');
-  const rules = $('sheetRules'), log = $('sheetLog'), menu = $('sheetMenu'), codex = $('sheetCodex');
-  rules.classList.add('hidden'); log.classList.add('hidden'); menu.classList.add('hidden'); codex.classList.add('hidden');
+  const rules = $('sheetRules'), log = $('sheetLog'), menu = $('sheetMenu'), codex = $('sheetCodex'), history = $('sheetHistory');
+  rules.classList.add('hidden'); log.classList.add('hidden'); menu.classList.add('hidden');
+  codex.classList.add('hidden'); history.classList.add('hidden');
   if (mode === 'rules') {
     rules.classList.remove('hidden');
     const body = rules.querySelector('.sheet-body-rules');
     if (body) body.scrollTop = 0;
   } else if (mode === 'log') {
-    $('logList').innerHTML = state.history.length === 0
-      ? '<p>还没用过锦囊。</p>'
-      : '<p>' + state.history.map((h, i) => (i + 1) + '. <b>' + esc(h.card) + '</b>' + (h.round === 0 ? '（补录）' : '（第' + h.round + '轮）')).join('<br>') + '</p>';
+    if (state.log.length === 0) {
+      $('logList').innerHTML = '<p>还没有操作。每轮把游戏里出现的锦囊点选出来，就会按轮记录在这里。</p>';
+    } else {
+      const lines = FZ.recordText(state).split('\n');
+      $('logList').innerHTML = '<p class="rec-head"><b>' + esc(lines[0]) + '</b></p>' +
+        lines.slice(1).map(l => '<div class="rec-line' + (l.indexOf('未按推荐') >= 0 ? ' dev' : '') + '">' + esc(l) + '</div>').join('') +
+        '<div class="action-row" style="margin-top:12px"><button class="ghost-btn" data-act="copyRecord">复制记录</button></div>';
+    }
     log.classList.remove('hidden');
+  } else if (mode === 'history') {
+    renderHistory();
+    history.classList.remove('hidden');
   } else if (mode === 'codex') {
     codex.classList.remove('hidden');
   } else {
@@ -966,8 +1276,21 @@ function closeSheet() {
   $('sheet').classList.remove('show');
 }
 
+function renderHistory() {
+  const list = loadHistory();
+  $('historyList').innerHTML = list.length === 0
+    ? '<p>还没有留档。点「重开本场」时，打过的对局会自动留档在这里（本机保留最近 30 场）。</p>'
+    : list.map((e, i) => ({ e: e, i: i })).reverse().map((it) => {
+        const meta = FZ.record(it.e).meta;
+        return '<div class="krow"><div><b class="n">' + esc(it.e.at) + '</b> <span style="font-size:11px;color:var(--paper-faint)">' +
+          esc(meta.ending) + (meta.pop ? '｜人气 ' + esc(meta.pop) : '') + '</span></div>' +
+          '<button class="ghost-btn" style="min-width:72px;flex:none" data-copy="' + it.i + '">复制</button></div>';
+      }).join('');
+}
+
 $('openRules').addEventListener('click', () => openSheet('rules'));
 $('openLog').addEventListener('click', () => openSheet('log'));
+$('openHistory').addEventListener('click', () => openSheet('history'));
 $('openCodex').addEventListener('click', () => { renderCodex(); openSheet('codex'); });
 $('resetGame').addEventListener('click', () => {
   if (confirm('确定重开本场？当前进度会清空。')) resetGame();
@@ -992,6 +1315,24 @@ $('codexList').addEventListener('click', (e) => {
     saveState(); render();
     toast('已把「' + card + '」标记为已用');
   } catch (err) { toast(err.message); }
+});
+
+$('historyList').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-copy]');
+  if (!b) return;
+  const entry = loadHistory()[parseInt(b.getAttribute('data-copy'), 10)];
+  if (entry) copyText(FZ.recordText(entry));
+});
+$('copyAllHistory').addEventListener('click', () => {
+  const list = loadHistory();
+  if (list.length === 0) { toast('还没有留档'); return; }
+  copyText(list.map(e => FZ.recordText(e)).join('\n\n'));
+});
+$('clearHistory').addEventListener('click', () => {
+  if (!confirm('清空全部历史对局留档？')) return;
+  try { localStorage.removeItem(HIST_KEY); } catch (e) {}
+  renderHistory();
+  toast('已清空');
 });
 
 // 存储不可用提示

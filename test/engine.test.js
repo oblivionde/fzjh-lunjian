@@ -19,7 +19,8 @@ const FZ = sandbox.module.exports;
 const J = (x) => JSON.parse(JSON.stringify(x));
 
 test('引擎导出完整', () => {
-  for (const k of ['CARDS', 'makeState', 'recommend', 'applyPick', 'markDefeated', 'undo']) {
+  for (const k of ['CARDS', 'makeState', 'recommend', 'applyPick', 'markDefeated', 'undo',
+    'passRound', 'finishRun', 'record', 'recordText']) {
     assert.ok(typeof FZ[k] !== 'undefined', '缺少导出: ' + k);
   }
 });
@@ -119,6 +120,195 @@ test('金蝉脱壳用掉后解除空血', () => {
   assert.strictEqual(next.emptyHp, false, '金蝉脱壳后应解除空血');
 });
 
+// --- 对局记录（2026-12-01） ---
+test('日志不再截断：超过 120 步仍能完整撤销', () => {
+  let s = FZ.applyPick(FZ.makeState({}), '攀亲带故').state;
+  for (let i = 1; i <= 130; i++) s = FZ.setRound(s, i);
+  assert.strictEqual(s.round, 130);
+  assert.strictEqual(s.log.length, 131, '日志不应被截断');
+  const back = FZ.undo(s);
+  assert.strictEqual(back.log.length, 130);
+  assert.strictEqual(back.history.length, 1, '最早的出牌不应因截断丢失');
+  assert.strictEqual(back.round, 129);
+});
+
+test('旧存档补默认字段 endBy/pop', () => {
+  const oldSave = { v: 1, round: 12, history: [{ card: '攀亲带故', round: 1 }],
+    reviveUsed: false, emptyHp: false, over: true, offered: [], day: '2026-11-30',
+    log: [{ t: 'pick', card: '攀亲带故' }] };
+  const s = FZ.makeState(oldSave);
+  assert.strictEqual(s.endBy, null);
+  assert.strictEqual(s.pop, '');
+  assert.strictEqual(s.round, 12, '已填的回合数不被覆盖');
+  assert.strictEqual(s.over, true);
+});
+
+test('第二次被打败记 endBy=defeat，第一次不变', () => {
+  let r = FZ.markDefeated(FZ.makeState({}));
+  assert.strictEqual(r.state.reviveUsed, true);
+  assert.strictEqual(r.state.endBy, null, '第一次被打败不算结束');
+  r = FZ.markDefeated(r.state);
+  assert.strictEqual(r.state.over, true);
+  assert.strictEqual(r.state.endBy, 'defeat');
+});
+
+test('applyPick 把本轮候选与推荐写进日志', () => {
+  const s0 = FZ.makeState({});
+  const last = (s) => s.log[s.log.length - 1];
+  const r1 = FZ.applyPick(s0, '攀亲带故', ['攀亲带故', '暗箭伤人', '护心铜镜']);
+  assert.deepStrictEqual(J(last(r1.state)),
+    { t: 'pick', card: '攀亲带故', offered: ['攀亲带故', '暗箭伤人', '护心铜镜'], rec: '攀亲带故' });
+  const mid = Object.assign(FZ.makeState({}), { offered: ['浑水摸鱼', '趁火打劫'] });
+  const r2 = FZ.applyPick(mid, '趁火打劫');
+  assert.deepStrictEqual(J(last(r2.state).offered), ['浑水摸鱼', '趁火打劫'], '省略 offered 时取 state.offered');
+  assert.strictEqual(last(r2.state).rec, '趁火打劫');
+  const r3 = FZ.applyPick(s0, '护心铜镜', []);
+  assert.deepStrictEqual(J(last(r3.state).offered), []);
+  assert.strictEqual(last(r3.state).rec, null, '未点选时 rec 为 null');
+  const r4 = FZ.applyPick(s0, '护心铜镜', ['护心铜镜', '不存在的牌']);
+  assert.deepStrictEqual(J(last(r4.state).offered), ['护心铜镜'], '未知牌名应被过滤');
+});
+
+test('空过一轮：推进回合、不动历史、可撤销', () => {
+  const s0 = FZ.makeState({});
+  const r = FZ.passRound(s0);
+  assert.strictEqual(r.state.round, 2);
+  assert.strictEqual(r.state.history.length, 0);
+  assert.deepStrictEqual(J(FZ.undo(r.state)), J(s0));
+  assert.throws(() => FZ.passRound(Object.assign(FZ.makeState({}), { over: true })), /本场已结束/);
+});
+
+test('收工：over 且 endBy=finish，可撤销', () => {
+  const r = FZ.finishRun(FZ.makeState({}));
+  assert.strictEqual(r.state.over, true);
+  assert.strictEqual(r.state.endBy, 'finish');
+  assert.throws(() => FZ.applyPick(r.state, '攀亲带故'), /本场已结束/);
+  assert.throws(() => FZ.passRound(r.state), /本场已结束/);
+  assert.throws(() => FZ.finishRun(r.state), /本场已结束/);
+  const back = FZ.undo(r.state);
+  assert.strictEqual(back.over, false);
+  assert.strictEqual(back.endBy, null);
+});
+
+test('撤销保留最终人气 pop', () => {
+  let s = FZ.makeState({ pop: '1234' });
+  s = FZ.applyPick(s, '攀亲带故').state;
+  assert.strictEqual(FZ.undo(s).pop, '1234');
+  const fin = FZ.finishRun(s);
+  assert.strictEqual(FZ.undo(fin.state).pop, '1234', '收工后撤销也不能丢人气');
+});
+
+function scriptedGame() {
+  let s = FZ.makeState({ day: '2026-11-30', pop: '900' });
+  s = FZ.applyPick(s, '攀亲带故', ['攀亲带故', '暗箭伤人', '护心铜镜']).state;   // 第1轮
+  s = FZ.applyPick(s, '无中生有', ['无中生有', '趁火打劫', '以逸待劳']).state;    // 第2轮 刷新
+  s = FZ.applyPick(s, '乾坤一掷', ['浑水摸鱼', '趁火打劫', '乾坤一掷']).state;    // 第2轮 偏离推荐
+  s = FZ.markDefeated(s).state;                                                  // 第3轮 用掉复活
+  s = FZ.setEmptyHp(s, true);                                                    // 手动标记空血
+  s = FZ.setRound(s, 4);                                                         // 手动校正回合
+  s = FZ.markUsed(s, '金蝉脱壳');                                                // 补录
+  s = FZ.passRound(s).state;                                                     // 第4轮 空过
+  s = FZ.passRound(s).state;                                                     // 第5轮 空过
+  return FZ.finishRun(s).state;                                                  // 第6轮收工
+}
+
+test('record 把日志重放成带轮次的事件', () => {
+  const { meta, events } = FZ.record(scriptedGame());
+  assert.strictEqual(meta.day, '2026-11-30');
+  assert.strictEqual(meta.pop, '900');
+  assert.strictEqual(meta.over, true);
+  assert.strictEqual(meta.endBy, 'finish');
+  assert.strictEqual(meta.picks, 3);
+  assert.strictEqual(meta.rerolls, 1);
+  assert.strictEqual(meta.passes, 2);
+  assert.strictEqual(meta.played, 4);
+  assert.strictEqual(meta.maxRound, 5);
+  assert.strictEqual(meta.truncated, false);
+  assert.strictEqual(events.length, 10);
+  assert.deepStrictEqual(J(events[0]),
+    { t: 'pick', round: 1, card: '攀亲带故', offered: ['攀亲带故', '暗箭伤人', '护心铜镜'], rec: '攀亲带故', reroll: false });
+  assert.strictEqual(events[1].round, 2);
+  assert.strictEqual(events[1].card, '无中生有');
+  assert.strictEqual(events[1].reroll, true);
+  assert.strictEqual(events[2].card, '乾坤一掷');
+  assert.strictEqual(events[2].rec, '趁火打劫', '偏离推荐要能看出来');
+  assert.deepStrictEqual(J(events[3]), { t: 'defeat', round: 3, final: false });
+  assert.deepStrictEqual(J(events[4]), { t: 'fix', round: 3, what: '空血', from: false, to: true });
+  assert.deepStrictEqual(J(events[5]), { t: 'fix', round: 3, what: '回合', from: 3, to: 4 });
+  assert.deepStrictEqual(J(events[6]), { t: 'used', round: 4, card: '金蝉脱壳' });
+  assert.deepStrictEqual(J(events[7]), { t: 'pass', round: 4 });
+  assert.deepStrictEqual(J(events[8]), { t: 'pass', round: 5 });
+  assert.deepStrictEqual(J(events[9]), { t: 'finish', round: 6 });
+});
+
+test('record 对旧日志（无候选）标未记录', () => {
+  const src = { v: 1, log: [{ t: 'pick', card: '攀亲带故' }], day: '2026-11-30' };
+  const { events, meta } = FZ.record(src);
+  assert.strictEqual(events[0].offered, null);
+  assert.strictEqual(events[0].rec, null);
+  const text = FZ.recordText(src);
+  assert.ok(text.includes('出：未记录'));
+  assert.ok(text.includes('荐：未记录'));
+  assert.ok(text.startsWith('论剑记录 2026-11-30｜进行到第2轮'), text.split('\n')[0]);
+  assert.strictEqual(meta.played, 1);
+});
+
+test('record 识别被旧版截断的日志', () => {
+  let s = FZ.applyPick(FZ.makeState({}), '攀亲带故').state;
+  for (let i = 1; i <= 130; i++) s = FZ.setRound(s, i);
+  const truncatedSrc = Object.assign({}, s, { log: s.log.slice(-120) });
+  assert.strictEqual(FZ.record(truncatedSrc).meta.truncated, true);
+  assert.strictEqual(FZ.record(s).meta.truncated, false);
+});
+
+test('recordText 导出格式', () => {
+  const expected = [
+    '论剑记录 2026-11-30｜打完4轮后收工｜锦囊3张（刷新1）｜最终人气900',
+    '第1轮｜出：攀亲带故、暗箭伤人、护心铜镜｜用：攀亲带故｜荐：攀亲带故',
+    '第2轮｜出：无中生有、趁火打劫、以逸待劳｜用：无中生有｜荐：趁火打劫｜刷新｜未按推荐',
+    '第2轮｜出：浑水摸鱼、趁火打劫、乾坤一掷｜用：乾坤一掷｜荐：趁火打劫｜未按推荐',
+    '第3轮｜被打败（用掉复活）',
+    '第3轮｜手动标记：空血 开',
+    '第3轮｜手动校正：回合 3→4',
+    '第4轮｜补录：金蝉脱壳',
+    '第4～5轮｜无锦囊，直接打过（2轮）',
+    '第6轮｜收工',
+  ].join('\n');
+  assert.strictEqual(FZ.recordText(scriptedGame()), expected);
+  assert.ok(FZ.recordText({ log: [{ t: 'pass' }] }).includes('第1轮｜无锦囊，直接打过'), '单轮空过不合并');
+  assert.strictEqual(
+    FZ.recordText({ log: [{ t: 'pass' }, { t: 'pass' }], endBy: 'reset' }).split('\n')[0],
+    '论剑记录｜打完2轮后重开｜锦囊0张', '中途重开的表头');
+  const lost = FZ.markDefeated(FZ.markDefeated(FZ.makeState({})).state).state;
+  assert.strictEqual(FZ.recordText(lost).split('\n')[0], '论剑记录｜打到第1轮被打败｜锦囊0张', '被打败的表头');
+});
+
+test('锦囊用完：空过到第 49 轮后收工', () => {
+  let state = FZ.makeState({});
+  let guard = 0;
+  while (FZ.derive(state).remaining.length > 0 && guard++ < 60) {
+    const offered = FZ.derive(state).remaining.slice(0, 3);
+    const top = FZ.recommend(state, offered).ranked[0].card;
+    state = FZ.applyPick(state, top, offered).state;
+  }
+  assert.strictEqual(state.round, 34, '35 张里 2 张刷新不推进回合');
+  while (state.round <= 49) state = FZ.passRound(state).state;
+  assert.strictEqual(state.round, 50);
+  const fin = FZ.finishRun(state).state;
+  assert.deepStrictEqual(J(FZ.undo(fin)), J(state), '收工可撤销');
+  const meta = FZ.record(fin).meta;
+  assert.strictEqual(meta.played, 49);
+  assert.strictEqual(meta.picks, 35);
+  assert.strictEqual(meta.rerolls, 2);
+  assert.strictEqual(meta.passes, 16);
+  assert.strictEqual(meta.maxRound, 49);
+  assert.strictEqual(meta.endBy, 'finish');
+  const text = FZ.recordText(fin);
+  assert.ok(text.includes('第34～49轮｜无锦囊，直接打过（16轮）'), '空过要合并：' + text.split('\n').slice(-2).join(' / '));
+  assert.ok(text.includes('第50轮｜收工'));
+  assert.ok(text.includes('打完49轮后收工'));
+});
+
 // --- 随机对局不变量 ---
 function mulberry32(seed) {
   return function () {
@@ -144,34 +334,54 @@ test('随机对局不变量（2000 局）', () => {
     const usedNames = new Set();
     let lastClear = false;
     let guard = 0;
-    while (!state.over && usedNames.size < ALL.length && guard++ < 80) {
+    while (!state.over && state.endBy === null && guard++ < 90) {
       const remaining = ALL.filter(n => !usedNames.has(n));
-      const offered = sample(remaining, rand() < 0.12 ? 6 : 3);
-      const res = FZ.recommend(state, offered);
-      assert.strictEqual(res.ranked.length, offered.length, `局${g}: 全序覆盖`);
-      assert.deepStrictEqual(res.ranked.map(r => r.card).sort(), [...offered].sort(), `局${g}: 排列`);
-      const top = res.ranked[0];
-      const hasBetter = res.ranked.some(r => r.verdict !== 'ban' && r.verdict !== 'invalid');
-      if (hasBetter && top.verdict === 'ban') {
-        assert.fail(`局${g} 轮${state.round}: 有更好选择却推荐禁选牌 ${top.card}（${res.ranked.map(r => r.card + ':' + r.verdict)}）`);
+      let prevState = state;
+      if (remaining.length > 0) {
+        const offered = sample(remaining, rand() < 0.12 ? 6 : 3);
+        const res = FZ.recommend(state, offered);
+        assert.strictEqual(res.ranked.length, offered.length, `局${g}: 全序覆盖`);
+        assert.deepStrictEqual(res.ranked.map(r => r.card).sort(), [...offered].sort(), `局${g}: 排列`);
+        const top = res.ranked[0];
+        const hasBetter = res.ranked.some(r => r.verdict !== 'ban' && r.verdict !== 'invalid');
+        if (hasBetter && top.verdict === 'ban') {
+          assert.fail(`局${g} 轮${state.round}: 有更好选择却推荐禁选牌 ${top.card}（${res.ranked.map(r => r.card + ':' + r.verdict)}）`);
+        }
+        if (lastClear && FZ.CARDS[top.card].cls === 'jia' && top.verdict !== 'invalid') {
+          assert.fail(`局${g} 轮${state.round}: 清空类之后推荐了绿 ${top.card}（verdict=${top.verdict}）`);
+        }
+        assert.ok(!usedNames.has(top.card), `局${g}: ${top.card} 已用过`);
+        state = FZ.applyPick(state, top.card).state;
+        usedNames.add(top.card);
+        const names = state.history.map(h => h.card);
+        assert.strictEqual(new Set(names).size, names.length, `局${g}: 历史无重复`);
+        if (names[names.length - 1] === '饮鸩止渴') {
+          assert.strictEqual(state.emptyHp, true, `局${g}: 饮鸩止渴后应置空血`);
+        }
+        // 刷新牌不算一轮：上一轮的"清空类"状态保持不变
+        if (!(FZ.CARDS[top.card].tags || []).includes('reroll')) {
+          lastClear = FZ.CARDS[top.card].cls === 'qingkong';
+        }
+      } else if (state.round >= 50) {
+        state = FZ.finishRun(state).state;
+      } else {
+        state = FZ.passRound(state).state;
       }
-      if (lastClear && FZ.CARDS[top.card].cls === 'jia' && top.verdict !== 'invalid') {
-        assert.fail(`局${g} 轮${state.round}: 清空类之后推荐了绿 ${top.card}（verdict=${top.verdict}）`);
+      // 抽查：撤销必须精确回到上一步（日志重放的完整性）
+      if (rand() < 0.05) {
+        assert.deepStrictEqual(J(FZ.undo(state)), J(prevState), `局${g} 轮${state.round}: 撤销应回到上一步`);
       }
-      assert.ok(!usedNames.has(top.card), `局${g}: ${top.card} 已用过`);
-      const r = FZ.applyPick(state, top.card);
-      usedNames.add(top.card);
-      const names = r.state.history.map(h => h.card);
-      assert.strictEqual(new Set(names).size, names.length, `局${g}: 历史无重复`);
-      if (names[names.length - 1] === '饮鸩止渴') {
-        assert.strictEqual(r.state.emptyHp, true, `局${g}: 饮鸩止渴后应置空血`);
+      if (!state.over && state.endBy === null && rand() < 0.04) {
+        prevState = state;
+        state = FZ.markDefeated(state).state;
+        if (rand() < 0.3) {
+          assert.deepStrictEqual(J(FZ.undo(state)), J(prevState), `局${g}: 撤销应回到上一步(被打败)`);
+        }
       }
-      // 刷新牌不算一轮：上一轮的"清空类"状态保持不变
-      if (!(FZ.CARDS[top.card].tags || []).includes('reroll')) {
-        lastClear = FZ.CARDS[top.card].cls === 'qingkong';
-      }
-      state = r.state;
-      if (rand() < 0.04) state = FZ.markDefeated(state).state;
     }
+    const meta = FZ.record(state).meta;
+    assert.strictEqual(meta.played, state.round - 1, `局${g}: 记录的打完轮数应等于 round-1`);
+    assert.strictEqual(meta.picks, usedNames.size, `局${g}: 记录张数应等于用牌数`);
+    assert.ok(meta.endBy === 'defeat' || meta.endBy === 'finish', `局${g}: 结局应明确（${meta.endBy}）`);
   }
 });
