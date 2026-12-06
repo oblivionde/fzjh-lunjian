@@ -101,8 +101,9 @@ const scenarios = [
     state: { emptyHp: true }, offered: ['护心铜镜', '灵机一动', '刀刀入肉'], expectTop: '灵机一动',
   },
   {
-    name: '饮鸩止渴安全时先于实用填充',
-    state: {}, offered: ['饮鸩止渴', '灵丹妙药'], expectTop: '饮鸩止渴',
+    name: '续命必出窗口（剩4张有续命）：饮鸩止渴先于实用填充',
+    state: { reviveUsed: true, history: usedExcept('饮鸩止渴', '灵丹妙药', '以逸待劳', '步步高升') },
+    offered: ['饮鸩止渴', '以逸待劳'], expectTop: '饮鸩止渴',
   },
   {
     name: '饮鸩止渴后的空血轮：先续命',
@@ -115,9 +116,75 @@ const scenarios = [
     expectVerdict: { '打赏换人': 'avoid' },
   },
   {
-    name: '末盘解禁：禁选的求助师门只剩两张时可直接用',
+    name: '末盘不再解禁：求助师门排在填充之后',
     state: { reviveUsed: true, history: usedExcept('求助师门', '打情骂俏') },
-    offered: ['打情骂俏', '求助师门'], expectTop: '求助师门',
+    offered: ['打情骂俏', '求助师门'], expectTop: '打情骂俏',
+    expectVerdict: { '求助师门': 'ban' },
+  },
+  // ---- 末盘续命链（2026-12-06 实战第 24～34 轮被打败的教训）----
+  {
+    name: '末盘续命：复活已用剩6张，宁可提前用绿也不烧续命',
+    state: { reviveUsed: true, history: usedExcept('浑水摸鱼', '一丝不挂', '让你三招', '饮鸩止渴', '以逸待劳', '灵丹妙药') },
+    offered: ['饮鸩止渴', '让你三招', '灵丹妙药'], expectTop: '让你三招',
+    expectVerdict: { '饮鸩止渴': 'avoid', '灵丹妙药': 'ban' },
+  },
+  {
+    name: '末盘续命：剩5张单张续命，有填充先垫填充不赌',
+    state: { reviveUsed: true, history: usedExcept('饮鸩止渴', '灵丹妙药', '一丝不挂', '浑水摸鱼', '以逸待劳') },
+    offered: ['饮鸩止渴', '以逸待劳', '灵丹妙药'], expectTop: '以逸待劳',
+    expectVerdict: { '饮鸩止渴': 'avoid', '灵丹妙药': 'ban' },
+  },
+  {
+    name: '末盘续命：剩5张单张续命被逼，赌（压过提前用绿）',
+    state: { reviveUsed: true, history: usedExcept('饮鸩止渴', '灵丹妙药', '一丝不挂', '浑水摸鱼', '以逸待劳') },
+    offered: ['饮鸩止渴', '一丝不挂', '灵丹妙药'], expectTop: '饮鸩止渴',
+    expectVerdict: { '一丝不挂': 'avoid', '灵丹妙药': 'ban' },
+  },
+  {
+    name: '末盘续命：剩5张有两张续命，必出一张，饮鸩止渴照常填充',
+    state: { reviveUsed: true, history: usedExcept('饮鸩止渴', '灵丹妙药', '九转大还', '以逸待劳', '乾坤一掷') },
+    offered: ['饮鸩止渴', '以逸待劳', '乾坤一掷'], expectTop: '乾坤一掷',
+    expectVerdict: { '饮鸩止渴': 'ok' },
+  },
+  {
+    name: '末盘续命：复活已用，最后一张续命不当填充（第25轮局面）',
+    state: { reviveUsed: true, history: usedExcept('浑水摸鱼', '摇尾乞怜', '一丝不挂', '让你三招', '乾坤一掷', '饮鸩止渴', '以逸待劳', '打草惊蛇', '灵丹妙药') },
+    offered: ['灵丹妙药', '以逸待劳', '乾坤一掷'], expectTop: '乾坤一掷',
+    expectVerdict: { '灵丹妙药': 'ban' },
+  },
+  {
+    name: '末盘续命：两张续命时多余的一张照常垫刀（第24轮局面）',
+    state: { reviveUsed: true, history: usedExcept('浑水摸鱼', '摇尾乞怜', '一丝不挂', '让你三招', '乾坤一掷', '饮鸩止渴', '以逸待劳', '打草惊蛇', '九转大还', '灵丹妙药') },
+    offered: ['浑水摸鱼', '九转大还', '灵丹妙药'], expectTop: '九转大还',
+    expectVerdict: { '浑水摸鱼': 'avoid', '灵丹妙药': 'ok' },
+  },
+  {
+    name: '末盘续命：空血轮剩3张全出，续命排第一',
+    state: { reviveUsed: true, emptyHp: true, history: usedExcept('以逸待劳', '灵丹妙药', '打草惊蛇') },
+    offered: ['以逸待劳', '灵丹妙药', '打草惊蛇'], expectTop: '灵丹妙药',
+  },
+  {
+    name: '末盘续命：复活已用只剩饮鸩止渴，禁选（第33轮局面不再送命）',
+    state: { reviveUsed: true, history: usedExcept('饮鸩止渴') },
+    offered: ['饮鸩止渴'], expectTop: '饮鸩止渴',
+    expectVerdict: { '饮鸩止渴': 'ban' },
+  },
+  {
+    name: '第1轮饮鸩止渴也要等窗口：先垫填充',
+    state: {}, offered: ['饮鸩止渴', '灵丹妙药', '以逸待劳'], expectTop: '以逸待劳',
+    expectVerdict: { '饮鸩止渴': 'avoid', '灵丹妙药': 'ok' },
+  },
+  {
+    name: '复活可用且求助师门已用：复活兜底，饮鸩止渴可先出',
+    state: { history: usedExcept('饮鸩止渴', '一丝不挂', '浑水摸鱼', '摇尾乞怜', '灵丹妙药') },
+    offered: ['饮鸩止渴', '一丝不挂'], expectTop: '饮鸩止渴',
+    expectVerdict: { '一丝不挂': 'avoid' },
+  },
+  {
+    name: '复活可用但求助师门没用：复活留给师傅，先提前用绿',
+    state: { history: usedExcept('求助师门', '饮鸩止渴', '一丝不挂', '浑水摸鱼', '摇尾乞怜', '灵丹妙药') },
+    offered: ['饮鸩止渴', '一丝不挂'], expectTop: '一丝不挂',
+    expectVerdict: { '饮鸩止渴': 'avoid' },
   },
 ];
 

@@ -348,7 +348,8 @@ body {
       <p><b>顺序要点</b>：攀亲带故最先用；浑水摸鱼（扣10%）留作最后一个减人气锦囊，其次摇尾乞怜。最后一个红的扣减会一直带到绿之后，所以扣得最少的留最后。</p>
       <p><b>垫清空类</b>：只剩最后一个减人气锦囊时，若红没出现而清空类（打赏换人/巧舌如簧/金蝉脱壳）出现了，可以先垫它——下一轮红不扣人气。</p>
       <p><b>刷新</b>：无中生有/灵机一动缺什么刷什么——清红期没出红就刷，找绿期没出绿就刷。刷新不消耗回合。</p>
-      <p><b>保命</b>：被打败可复活一次，第二次被打败本场结束。求助师门/饮鸩止渴可能送命——复活没了就等金蝉脱壳补回再用；金蝉也没了这两张禁选。饮鸩止渴后下一轮空血，务必接灵丹妙药/九转大还/金蝉脱壳（解除）或瞒天过海/打草惊蛇（只保一轮）。</p>
+      <p><b>保命</b>：被打败可复活一次，第二次被打败本场结束。求助师门/饮鸩止渴可能送命——复活没了就等金蝉脱壳补回再用；金蝉也没了这两张禁选（末盘也不解禁）。饮鸩止渴后下一轮空血，务必接灵丹妙药/九转大还/金蝉脱壳（解除）或瞒天过海/打草惊蛇（只保一轮）。</p>
+      <p><b>末盘续命</b>：饮鸩止渴只在"续命必出"时用——还剩 ≤4 张牌且有灵丹妙药/九转大还（下一轮剩下的牌全部摆出，续命必接上），或剩 5 张且有 2 张续命。剩 5 张只剩 1 张续命是 75% 的赌，有填充牌先垫填充。剩更多不出：宁可提前用绿或破"浑水摸鱼留最后"。这期间最后一张续命牌不当填充，留给饮鸩止渴的空血轮。</p>
       <p><b>大忌</b>：清空类之后那一轮不要用绿锦囊（无效）；两个绿用完之后也不要再碰清空类。</p>
       <p><b>锦囊用完</b>：对局不会结束——没锦囊也能继续打，每轮胜利照样加人气，第 50 轮起不加；打到第 49 轮再收工。</p>
     </div>
@@ -467,10 +468,18 @@ function derive(state) {
   }
   const afterQingkong = !!lastCard && CARDS[lastCard].cls === 'qingkong';
   const jinChanLeft = remaining.includes('金蝉脱壳');
-  // 复活与金蝉都没了 → 危险牌禁选；只剩 ≤2 张牌时（末盘）解禁
-  const banned = (n) =>
-    ((n === '求助师门' && !jinChanLeft) || n === '饮鸩止渴') &&
-    state.reviveUsed && remaining.length > 2;
+  const yinZhenLeft = remaining.includes('饮鸩止渴');
+  const curesLeft = remaining.filter(n => (CARDS[n].tags || []).includes('cure'));
+  // 饮鸩止渴的出牌窗口：用完后剩 R-1 张——≤3 张全部摆出、4 张摆 3、5 张摆 3
+  // （2026-12-06 实战第 31～33 轮证实），续命 ≥ max(1, R-3) 张就必与饮鸩止渴同场
+  const yinZhenSafe = yinZhenLeft && curesLeft.length >= Math.max(1, remaining.length - 3);
+  const yinZhenGamble = yinZhenLeft && !yinZhenSafe && remaining.length === 5 && curesLeft.length === 1;
+  const reservedCure = yinZhenLeft && curesLeft.length === 1 ? curesLeft[0] : null;
+  const reviveSpare = !state.reviveUsed && used.has('求助师门');
+  // 复活没了 → 危险牌禁选（没有"末盘解禁"：对局会打到第 49 轮，末盘被打败代价最大）；
+  // 空血轮续命牌永远放行；最后一张续命留给饮鸩止渴的空血轮，不当填充
+  const banned = (n) => state.reviveUsed && !(state.emptyHp && isXuming(n)) &&
+    ((n === '求助师门' && !jinChanLeft) || (n === '饮鸩止渴' && curesLeft.length === 0) || n === reservedCure);
   const jianLeft = remaining.filter(n => CARDS[n].cls === 'jian' && !banned(n));
   const holdable = jianLeft.filter(n => CARDS[n].color === 'red');
   const heldLast = jianLeft.length >= 2 && holdable.length > 0 ? holdable.slice().sort(byHold)[0] : null;
@@ -479,10 +488,10 @@ function derive(state) {
   const xumingLeft = remaining.filter(isXuming);
   const rerollsLeft = remaining.filter(isReroll);
   const phase = jianLeft.length >= 2 ? 'A' : jianLeft.length === 1 ? 'B' : greensLeft.length > 0 ? 'C' : 'D';
-  const yinZhenSafe = !state.reviveUsed && (remaining.includes('灵丹妙药') || remaining.includes('九转大还'));
   const phaseName = { A: '清减人气', B: '最后一个减人气', C: '找绿锦囊', D: '收尾' }[phase];
   return { used, usedAll, remaining, lastCard, afterQingkong, jinChanLeft, banned,
-    jianLeft, heldLast, lastJian, greensLeft, xumingLeft, rerollsLeft, phase, phaseName, yinZhenSafe };
+    jianLeft, heldLast, lastJian, greensLeft, xumingLeft, rerollsLeft, phase, phaseName,
+    yinZhenSafe, yinZhenGamble, curesLeft, reservedCure, reviveSpare };
 }
 
 // ==================== 推荐引擎 ====================
@@ -523,6 +532,13 @@ function recommend(state, offered) {
     } else if (card === '金蝉脱壳' && state.reviveUsed) {
       item.slot = 0; item.verdict = 'pick';
       item.reason = '补回复活机会，之后求助师门/饮鸩止渴又能用了';
+      return item;
+    }
+
+    // ---- 最后一张硬续命：留给饮鸩止渴的空血轮，不当填充 ----
+    if (card === d.reservedCure) {
+      item.slot = d.reviveSpare ? 460 : 520; item.verdict = 'avoid';
+      item.reason = '留作饮鸩止渴的续命——现在用掉，之后空血就没有退路了';
       return item;
     }
 
@@ -573,7 +589,6 @@ function recommend(state, offered) {
         break;
       }
       case 'D': {
-        if (card === '求助师门') { item.slot = 400; item.sub = -1; item.reason = '只剩最后几张牌，用了白赚一轮人气'; break; }
         if (c.cls === 'qingkong') { item.slot = 500; item.verdict = 'avoid'; item.reason = '绿之后用清空类会把高人气清掉'; break; }
         break;
       }
@@ -585,14 +600,30 @@ function recommend(state, offered) {
         item.slot = 480; item.verdict = 'avoid';
         item.reason = '复活机会没了，等金蝉脱壳补回再用';
       } else if (card === '饮鸩止渴' && !d.yinZhenSafe) {
-        item.slot = 480; item.verdict = 'avoid';
-        item.reason = '复活没了或灵丹/九转已用，1点血太危险';
+        item.verdict = 'avoid'; item.gamble = !!d.yinZhenGamble;
+        if (d.reviveSpare) {
+          item.slot = 460;
+          item.reason = '复活机会还在（师傅已过关），用它垫一轮，被打败也只是消耗复活';
+        } else if (d.yinZhenGamble) {
+          item.slot = 480;
+          item.reason = '剩5张：用后下一轮4张摆3张，续命75%会出现——有填充牌先垫填充';
+          item.warn = '这是一次赌博：续命没出现且被打败，本场就结束了';
+        } else {
+          item.slot = 515;
+          item.reason = state.reviveUsed
+            ? (d.curesLeft.length === 0 ? '没有续命牌可接，1点血太危险——留到真的只剩它再说' : '还不到续命必出的时候，宁可先垫别的牌')
+            : '复活要留给求助师门兜底，等续命必出的窗口再用';
+        }
       } else if (c.cls === 'jia') {
         item.slot = 490; item.verdict = 'avoid';
         item.reason = '减人气还没清完，绿要用在最后';
       } else if (c.cls === 'putong' || c.cls === 'qingkong') {
         item.slot = 400; item.sub = FILLER_ORDER.indexOf(card);
-        item.reason = '填充回合，把不重要的牌用掉';
+        item.reason = card === '饮鸩止渴'
+          ? (d.remaining.length <= 4
+            ? '剩' + d.remaining.length + '张：用完后下一轮剩下的牌全部摆出，续命必出'
+            : '还有两张续命，用后下一轮必出其一')
+          : '填充回合，把不重要的牌用掉';
       }
     }
     return item;
@@ -602,7 +633,10 @@ function recommend(state, offered) {
 
   if (ranked.length > 0) {
     const top = ranked[0];
-    if (top.verdict === 'ok' || top.verdict === 'avoid') top.verdict = 'pick';
+    if (top.verdict === 'ok' || top.verdict === 'avoid') {
+      top.forced = top.verdict === 'avoid';   // 被"升级"成首选 = 其实是没得选
+      top.verdict = 'pick';
+    }
     if (state.emptyHp) {
       const xi = XUMING.indexOf(top.card);
       const isRR = isReroll(top.card) && xumingSorted.length > 0 && xi < 0;
@@ -611,6 +645,11 @@ function recommend(state, offered) {
       } else if (isRR) {
         top.warn = '刷新后优先找：' + (xumingSorted.join('、'));
       }
+    } else if (top.card === '饮鸩止渴' && !d.yinZhenSafe) {
+      top.warn = top.gamble
+        ? '续命下一轮只有75%把握出现；若没出且被打败，本场就结束了'
+        : state.reviveUsed ? '空血后没有续命可接——再被打败本场就结束，之后的轮次全部丢掉'
+        : '用它若被打败会烧掉复活，而复活还要求助师门兜底';
     }
   }
 
@@ -657,7 +696,13 @@ function applyPickCore(state, card) {
     messages.push('已用刷新锦囊，回合数不变——请重新点选新出现的锦囊');
   } else {
     next.round = state.round + 1;
-    if (card === '饮鸩止渴') { next.emptyHp = true; messages.push('下一轮空血！务必优先续命锦囊'); }
+    if (card === '饮鸩止渴') {
+      next.emptyHp = true;
+      const dd = derive(state);
+      messages.push(dd.yinZhenSafe ? '下一轮空血——续命必出：' + dd.curesLeft.join('、')
+        : dd.yinZhenGamble ? '下一轮空血！续命只有75%把握出现，没接上就危险了'
+        : '下一轮空血！务必优先续命锦囊');
+    }
     if (card === '灵丹妙药' || card === '九转大还') next.emptyHp = false;
     if (card === '金蝉脱壳') { next.reviveUsed = false; next.emptyHp = false; messages.push('金蝉脱壳：复活机会已补回，血量已回满'); }
     if (card === '求助师门') messages.push('师傅若被打下台，请点「被打败了」');
@@ -973,9 +1018,13 @@ function cardTag(card, d) {
   const tags = c.tags || [];
   if (d.banned(card)) return '<span class="tag risk">禁选</span>';
   if (card === d.heldLast) return '<span class="tag gold">留最后</span>';
+  if (card === d.reservedCure) return '<span class="tag gold">留作续命</span>';
   if (card === '攀亲带故' && d.jianLeft.includes('攀亲带故')) return '<span class="tag gold">最先用</span>';
   if (card === '求助师门' && state.reviveUsed && d.jinChanLeft) return '<span class="tag risk">暂缓</span>';
-  if (card === '饮鸩止渴' && !d.yinZhenSafe) return '<span class="tag risk">危险</span>';
+  if (card === '饮鸩止渴') {
+    if (d.yinZhenSafe) return '<span class="tag gold">续命必出</span>';
+    if (d.yinZhenGamble) return '<span class="tag risk">续命75%</span>';
+  }
   if (tags.includes('risky')) return '<span class="tag risk">危险</span>';
   if (tags.includes('xuming')) return '<span class="tag">续命</span>';
   if (tags.includes('reroll')) return '<span class="tag">刷新</span>';
@@ -995,7 +1044,7 @@ function render() {
   $('phaseLine').innerHTML =
     '阶段 <b>' + esc(d.phaseName) + '</b>　·　' +
     '减人气 <b>' + d.jianLeft.length + '</b>　绿 <b>' + d.greensLeft.length + '</b>　清空 <b>' +
-    d.remaining.filter(n => FZ.CARDS[n].cls === 'qingkong').length + '</b>　刷新 <b>' + d.rerollsLeft.length + '</b>';
+    d.remaining.filter(n => FZ.CARDS[n].cls === 'qingkong').length + '</b>　续命 <b>' + d.curesLeft.length + '</b>　刷新 <b>' + d.rerollsLeft.length + '</b>';
 
   // 状态 chips
   $('chipHp').textContent = state.emptyHp ? '空血 · 是' : '空血 · 否';
@@ -1090,10 +1139,10 @@ function renderAdvice(d) {
   let html = '';
   if (top.verdict === 'ban') {
     html += '<div class="top-pick ban"><span class="label">只剩禁选项</span><span class="name">' + esc(top.card) + '</span>' +
-      '<span class="why">' + esc(top.reason) + '；先把本轮出的牌点全再定</span>' +
+      '<span class="why">' + esc(top.reason + (top.warn ? '。' + top.warn : '')) + '；先把本轮出的牌点全再定</span>' +
       '<button class="ghost-btn danger" data-use="' + esc(top.card) + '">仍要用它</button></div>';
   } else {
-    html += '<div class="top-pick"><span class="label">就 用</span><span class="name">' + esc(top.card) + '</span>' +
+    html += '<div class="top-pick"><span class="label">' + (top.forced ? '没得选' : '就 用') + '</span><span class="name">' + esc(top.card) + '</span>' +
       '<span class="why">' + esc(top.reason) + '</span>' +
       '<button class="use-btn" data-use="' + esc(top.card) + '">用它</button></div>';
   }

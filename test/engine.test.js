@@ -309,6 +309,53 @@ test('锦囊用完：空过到第 49 轮后收工', () => {
   assert.ok(text.includes('打完49轮后收工'));
 });
 
+// --- 2026-12-06 实战教训的回放回归（打到第34轮被打败：第25/28轮烧掉续命、第33轮被迫裸用饮鸩止渴） ---
+test('实战局面回放：第28轮不再烧掉最后一张续命', () => {
+  // 该局打到第 28 轮前的真实用牌顺序（含 2 张刷新）
+  const used28 = ['暗箭伤人', '无中生有', '借刀杀人', '趁火打劫', '以彼之矛', '釜底抽薪', '贴身肉搏',
+    '神兵利器', '暗中下毒', '巧舌如簧', '笑里藏刀', '灵机一动', '打赏换人', '垂死挣扎', '打情骂俏',
+    '攀亲带故', '顺手牵羊', '金蝉脱壳', '护心铜镜', '刀刀入肉', '步步高升', '指桑骂槐', '瞒天过海',
+    '背水一战', '求助师门', '九转大还', '乾坤一掷', '摇尾乞怜', '打草惊蛇'];
+  const state = FZ.makeState({ reviveUsed: true, history: used28.map((c, i) => ({ card: c, round: i + 1 })) });
+  const d = FZ.derive(state);
+  assert.strictEqual(d.remaining.length, 6);
+  assert.strictEqual(d.reservedCure, '灵丹妙药', '最后一张硬续命应被预留');
+  assert.strictEqual(d.yinZhenSafe, false, '剩6张还没到续命必出的窗口');
+  const res = FZ.recommend(state, ['饮鸩止渴', '让你三招', '灵丹妙药']);
+  assert.strictEqual(res.ranked[0].card, '让你三招', '第28轮应提前用绿而不是烧续命');
+  assert.strictEqual(res.ranked.find(r => r.card === '灵丹妙药').verdict, 'ban');
+
+  // 从该局面出发，枚举第28轮出现的每种 3 张组合，按推荐打完剩下的牌：
+  // 饮鸩止渴只允许在剩 ≤5 张时被推荐（>5 张绝不裸用），最终必须接上灵丹妙药解除空血
+  const rest = ['浑水摸鱼', '一丝不挂', '让你三招', '饮鸩止渴', '以逸待劳', '灵丹妙药'];
+  for (let i = 0; i < rest.length; i++) for (let j = i + 1; j < rest.length; j++) for (let k = j + 1; k < rest.length; k++) {
+    let s = state;
+    let pool = rest.slice();
+    let offer = [rest[i], rest[j], rest[k]];
+    const seq = [];
+    let guard = 0, gambled = false;
+    while (pool.length > 0 && guard++ < 20) {
+      const dd = FZ.derive(s);
+      const rr = FZ.recommend(s, offer);
+      const top = rr.ranked[0];
+      if (top.card === '饮鸩止渴') {
+        assert.ok(dd.remaining.length <= 5, '饮鸩止渴不该在剩>5张时被推荐');
+        if (dd.remaining.length === 5) {
+          assert.ok(top.gamble === true, '剩5张时必须是带标记的赌: ' + top.card);
+          gambled = true;
+        }
+      }
+      seq.push(top.card);
+      s = FZ.applyPick(s, top.card, offer).state;
+      pool = pool.filter(c => c !== top.card);
+      offer = pool.slice(0, 3);
+    }
+    assert.strictEqual(s.emptyHp, false, '空血必须被灵丹妙药解除');
+    assert.ok(seq.indexOf('灵丹妙药') > seq.indexOf('饮鸩止渴'), '灵丹妙药应在饮鸩止渴之后: ' + seq.join('>'));
+    if (!gambled) assert.ok(seq.indexOf('灵丹妙药') - 1 === seq.indexOf('饮鸩止渴'), '不走赌档时饮鸩止渴后紧跟灵丹妙药: ' + seq.join('>'));
+  }
+});
+
 // --- 随机对局不变量 ---
 function mulberry32(seed) {
   return function () {
@@ -349,6 +396,12 @@ test('随机对局不变量（2000 局）', () => {
         }
         if (lastClear && FZ.CARDS[top.card].cls === 'jia' && top.verdict !== 'invalid') {
           assert.fail(`局${g} 轮${state.round}: 清空类之后推荐了绿 ${top.card}（verdict=${top.verdict}）`);
+        }
+        // 五：复活已用时饮鸩止渴排第一 ⇒ 续命必出窗口 / 剩5张的赌 / 其余选项全是禁选或无效
+        if (top.card === '饮鸩止渴' && state.reviveUsed && !FZ.derive(state).yinZhenSafe) {
+          const othersBad = res.ranked.slice(1).every(r => r.verdict === 'ban' || r.verdict === 'invalid');
+          assert.ok(top.gamble === true || othersBad,
+            `局${g} 轮${state.round}: 复活已用却推荐窗口外的饮鸩止渴（${res.ranked.map(r => r.card + ':' + r.verdict)}）`);
         }
         assert.ok(!usedNames.has(top.card), `局${g}: ${top.card} 已用过`);
         state = FZ.applyPick(state, top.card).state;
