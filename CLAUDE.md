@@ -35,6 +35,7 @@ open index.html                                               # 本地打开页�
 - **`derive(state)`**：从 `history` 推出全部中间量（剩余牌、阶段、`afterQingkong`、禁选判断等）。最后一条非刷新、非补录的记录被当作"上一轮用的牌"。
 - **阶段**：A 清减人气（还剩 ≥2 张减人气）→ B 只剩最后 1 张减人气 → C 找绿锦囊（绿还在）→ D 收尾。`recommend` 按阶段走不同分支。
 - **末盘续命链**（`derive` 产出，2026-12-06 实战教训）：`yinZhenSafe` = 饮鸩止渴的"续命必出"窗口（剩 ≤4 张有 ≥1 张硬续命，或剩 5 张有 2 张——依据是剩 ≤3 张游戏把剩余牌全摆出）；`yinZhenGamble` = 剩 5 张只剩 1 张续命的 75% 赌档（用户已同意）；`reservedCure` = 最后一张硬续命（灵丹妙药/九转大还），不当填充；`reviveSpare` = 复活可用且求助师门已用，此时危险牌放宽到 slot 460。`banned()` **没有"末盘解禁"**——对局打到第 49 轮，末盘被打败代价最大。
+- **垫刀预留**（BWIKI 攻略时序"20+轮全力找清空类"）：`reservedQk` = 最后一张清空类，阶段 A 里降级到填充之后（slot 405、avoid、标签"留作垫刀"），不再当填充烧掉；进到阶段 B 后仍走垫刀逻辑（slot 100）。金蝉脱壳的补复活/空血续命分支优先级更高，不受预留影响。
 - **`recommend(state, offered)`**：给每个选项打 `(slot, sub)`，按 slot → sub → `CARDS` 声明顺序排成全序 `ranked`，每项带 `verdict`（`pick` / `ok` / `avoid` / `invalid` / `ban`）和 `reason`。排第一的若是 `ok` / `avoid` 会升级为 `pick`。界面直接渲染这个全序。
 - **撤销 = 日志重放**：每次变更往 `state.log` 追加一条操作（`pick` / `defeat` / `pass` / `finish` / `emptyHp` / `revive` / `round` / `used`），`undo` 去掉最后一条后从头重放（经 `replay(log, base)`，`base` 里带上 `day` 和 `pop`）。现有操作都是"`withLog` 记日志 → `xxxCore` 纯转移"，并在 `applyOp` 里有对应分支；新的状态变更要沿用这个模式，否则一撤销它就会丢。`offered`、`day`、`pop` 是例外，界面层直接改、不进日志。
 - **对局记录 = 重放日志**：`record(src)` / `recordText(src)` 是纯函数，`src` 可以是当前 state 也可以是留档条目（`{ log, day, pop, endBy }`）。`pick` 操作里带 `offered`（当时点选）和 `rec`（当时首选）仅供记录，重放时忽略。导出文本格式由测试逐字锁定，改格式必须连测试一起改。

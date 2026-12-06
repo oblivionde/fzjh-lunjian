@@ -356,7 +356,7 @@ body {
     <div class="sheet-body-rules">
       <p><b>核心思路</b>：人气大头在两个绿锦囊（翻倍）。先用完 10 个红锦囊 + 白锦囊「攀亲带故」，再尽早连打两个绿锦囊。</p>
       <p><b>顺序要点</b>：攀亲带故最先用；浑水摸鱼（扣10%）留作最后一个减人气锦囊，其次摇尾乞怜。最后一个红的扣减会一直带到绿之后，所以扣得最少的留最后。</p>
-      <p><b>垫清空类</b>：只剩最后一个减人气锦囊时，若红没出现而清空类（打赏换人/巧舌如簧/金蝉脱壳）出现了，可以先垫它——下一轮红不扣人气。</p>
+      <p><b>垫清空类</b>：清空类（打赏换人/巧舌如簧/金蝉脱壳）烧到只剩最后一张时留作垫刀（页面标"留作垫刀"），等只剩最后一个减人气锦囊、红没出现时垫它——下一轮红不扣人气，最后的红（通常是浑水摸鱼）免扣人气出场，此后的绿也是干净的。其余清空类在清红期照常当填充。</p>
       <p><b>刷新</b>：无中生有/灵机一动缺什么刷什么——清红期没出红就刷，找绿期没出绿就刷。刷新不消耗回合。</p>
       <p><b>保命</b>：被打败可复活一次，第二次被打败本场结束。求助师门/饮鸩止渴可能送命——复活没了就等金蝉脱壳补回再用；金蝉也没了这两张禁选（末盘也不解禁）。饮鸩止渴后下一轮空血，务必接灵丹妙药/九转大还/金蝉脱壳（解除）或瞒天过海/打草惊蛇（只保一轮）。</p>
       <p><b>末盘续命</b>：饮鸩止渴只在"续命必出"时用——还剩 ≤4 张牌且有灵丹妙药/九转大还（下一轮剩下的牌全部摆出，续命必接上），或剩 5 张且有 2 张续命。剩 5 张只剩 1 张续命是 75% 的赌，有填充牌先垫填充。剩更多不出：宁可提前用绿或破"浑水摸鱼留最后"。这期间最后一张续命牌不当填充，留给饮鸩止渴的空血轮。</p>
@@ -491,6 +491,11 @@ function derive(state) {
   const banned = (n) => state.reviveUsed && !(state.emptyHp && isXuming(n)) &&
     ((n === '求助师门' && !jinChanLeft) || (n === '饮鸩止渴' && curesLeft.length === 0) || n === reservedCure);
   const jianLeft = remaining.filter(n => CARDS[n].cls === 'jian' && !banned(n));
+  const qksLeft = remaining.filter(n => CARDS[n].cls === 'qingkong');
+  // 攻略时序（BWIKI：20+轮全力找清空类）：清空类烧到只剩最后一张就留作"垫刀"，
+  // 等只剩最后一个减人气锦囊、红没出现时垫它，让最后的红免扣人气出场；
+  // 阶段 A 不再把这张当填充烧掉（金蝉脱壳补复活/空血续命的分支优先级更高，不受影响）
+  const reservedQk = qksLeft.length === 1 && jianLeft.length >= 1 ? qksLeft[0] : null;
   const holdable = jianLeft.filter(n => CARDS[n].color === 'red');
   const heldLast = jianLeft.length >= 2 && holdable.length > 0 ? holdable.slice().sort(byHold)[0] : null;
   const lastJian = jianLeft.length === 1 ? jianLeft[0] : null;
@@ -501,7 +506,7 @@ function derive(state) {
   const phaseName = { A: '清减人气', B: '最后一个减人气', C: '找绿锦囊', D: '收尾' }[phase];
   return { used, usedAll, remaining, lastCard, afterQingkong, jinChanLeft, banned,
     jianLeft, heldLast, lastJian, greensLeft, xumingLeft, rerollsLeft, phase, phaseName,
-    yinZhenSafe, yinZhenGamble, curesLeft, reservedCure, reviveSpare };
+    yinZhenSafe, yinZhenGamble, curesLeft, reservedCure, reviveSpare, qksLeft, reservedQk };
 }
 
 // ==================== 推荐引擎 ====================
@@ -579,7 +584,15 @@ function recommend(state, offered) {
           item.reason = '扣' + Math.round((c.pct || 0.3) * 100) + '%人气，早用早被后面的红覆盖';
           break;
         }
-        if (c.cls === 'qingkong') { item.slot = 100; item.sub = QK_ORDER.indexOf(card); item.reason = '清空类必须在绿之前用掉，正好当填充'; break; }
+        if (c.cls === 'qingkong') {
+          if (card === d.reservedQk) {
+            item.slot = 405; item.verdict = 'avoid';
+            item.reason = '留作垫刀：等只剩最后一个减人气锦囊、红没出现时垫它，最后的红就免扣人气';
+            break;
+          }
+          item.slot = 100; item.sub = QK_ORDER.indexOf(card); item.reason = '清空类必须在绿之前用掉，正好当填充';
+          break;
+        }
         if (tags.includes('reroll')) { item.slot = 110; item.sub = RR_ORDER.indexOf(card); item.reason = offerRed ? '缺红/缺绿时再刷，先垫别的牌' : '这轮没有可用的减人气锦囊，刷一批找红'; break; }
         break;
       }
@@ -1029,6 +1042,7 @@ function cardTag(card, d) {
   if (d.banned(card)) return '<span class="tag risk">禁选</span>';
   if (card === d.heldLast) return '<span class="tag gold">留最后</span>';
   if (card === d.reservedCure) return '<span class="tag gold">留作续命</span>';
+  if (card === d.reservedQk) return '<span class="tag gold">留作垫刀</span>';
   if (card === '攀亲带故' && d.jianLeft.includes('攀亲带故')) return '<span class="tag gold">最先用</span>';
   if (card === '求助师门' && state.reviveUsed && d.jinChanLeft) return '<span class="tag risk">暂缓</span>';
   if (card === '饮鸩止渴') {
@@ -1054,7 +1068,7 @@ function render() {
   $('phaseLine').innerHTML =
     '阶段 <b>' + esc(d.phaseName) + '</b>　·　' +
     '减人气 <b>' + d.jianLeft.length + '</b>　绿 <b>' + d.greensLeft.length + '</b>　清空 <b>' +
-    d.remaining.filter(n => FZ.CARDS[n].cls === 'qingkong').length + '</b>　续命 <b>' + d.curesLeft.length + '</b>　刷新 <b>' + d.rerollsLeft.length + '</b>';
+    d.qksLeft.length + '</b>　续命 <b>' + d.curesLeft.length + '</b>　刷新 <b>' + d.rerollsLeft.length + '</b>';
 
   // 状态 chips
   $('chipHp').textContent = state.emptyHp ? '空血 · 是' : '空血 · 否';

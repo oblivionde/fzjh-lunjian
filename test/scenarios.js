@@ -186,6 +186,23 @@ const scenarios = [
     offered: ['饮鸩止渴', '一丝不挂'], expectTop: '一丝不挂',
     expectVerdict: { '饮鸩止渴': 'avoid' },
   },
+  // ---- 垫清空类的时序（BWIKI：留最后一张清空类给最后一个红垫刀）----
+  {
+    name: '清红期还剩两张清空类：照常当填充',
+    state: { history: usedExcept('巧舌如簧', '打赏换人', '暗箭伤人', '顺手牵羊', '以逸待劳', '乾坤一掷') },
+    offered: ['巧舌如簧', '以逸待劳', '乾坤一掷'], expectTop: '巧舌如簧',
+  },
+  {
+    name: '只剩最后一张清空类：留作垫刀，填充优先',
+    state: { history: usedExcept('金蝉脱壳', '暗箭伤人', '浑水摸鱼', '以逸待劳', '乾坤一掷', '神兵利器') },
+    offered: ['金蝉脱壳', '以逸待劳', '乾坤一掷'], expectTop: '乾坤一掷',
+    expectVerdict: { '金蝉脱壳': 'avoid' },
+  },
+  {
+    name: '阶段B：预留的垫刀照常垫，红没出就垫它',
+    state: { history: usedExcept('浑水摸鱼', '让你三招', '一丝不挂', '金蝉脱壳', '无中生有', '灵机一动', '乾坤一掷', '打情骂俏') },
+    offered: ['金蝉脱壳', '打情骂俏', '乾坤一掷'], expectTop: '金蝉脱壳',
+  },
 ];
 
 module.exports = { RED, JIAN, GREEN, QINGKONG, REROLL, FILLER, ALL, usedExcept, scenarios };
