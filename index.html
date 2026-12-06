@@ -166,12 +166,22 @@ body {
   box-shadow: 0 3px 12px rgba(200,68,44,.35);
 }
 .use-btn:active { transform: scale(.95); background: var(--cinnabar-deep); }
+.alt-head { margin-top: 8px; padding: 0 4px; font-size: 11.5px; letter-spacing: 1px; color: var(--gold); opacity: .85; }
 .alt-list { margin-top: 6px; }
 .alt {
-  display: flex; align-items: baseline; gap: 8px;
+  display: flex; align-items: center; gap: 8px;
   padding: 8px 6px; border-bottom: 1px dashed rgba(58,50,38,.6);
   font-size: 13.5px; animation: riseIn .25s ease backwards;
+  cursor: pointer;
 }
+.alt:active { background: rgba(217,164,65,.08); }
+.alt-use {
+  flex: none; min-height: 34px; padding: 0 12px; border-radius: 8px;
+  border: 1px solid #6b5830; background: var(--ink2); color: var(--gold);
+  font-size: 13px; letter-spacing: 1px; font-family: var(--serif);
+}
+.alt-use:active { transform: scale(.94); }
+.alt-use.danger { color: #e8a08e; border-color: #6b3a2e; }
 .alt .v { font-size: 11px; padding: 1px 7px; border-radius: 6px; border: 1px solid var(--line); color: var(--paper-dim); white-space: nowrap; }
 .alt .v.ok { color: #b7d3aa; border-color: #42553a; }
 .alt .v.avoid { color: #c9b8a0; border-color: #57503f; }
@@ -1122,7 +1132,7 @@ function renderAdvice(d) {
     const canPass = exhausted && state.round <= 49;
     let html = '<div class="placeholder">' + (exhausted
       ? (canPass ? '锦囊已用完——打赢本轮就点「下一轮」，打到 49 轮再收工' : '已到第 50 轮，胜利不再加人气，可以收工了')
-      : (state.emptyHp ? '⚠ 空血中——点选本轮出现的锦囊，优先找续命' : '点选本轮游戏里出现的锦囊')) + '</div>';
+      : (state.emptyHp ? '⚠ 空血中——点选本轮出现的锦囊，优先找续命' : '点选本轮游戏里出现的锦囊，用哪张由你在底部决定')) + '</div>';
     if (exhausted) {
       html += '<div class="action-row">' + (canPass
         ? '<button class="use-btn" data-act="pass">打赢了，下一轮</button><button class="ghost-btn" data-act="finish">收工</button>'
@@ -1147,10 +1157,14 @@ function renderAdvice(d) {
       '<button class="use-btn" data-use="' + esc(top.card) + '">用它</button></div>';
   }
   if (res.ranked.length > 1) {
-    html += '<div class="alt-list">' + res.ranked.slice(1).map((r, i) =>
-      '<div class="alt" style="animation-delay:' + (i * 40 + 60) + 'ms" data-use="' + esc(r.card) + '">' +
-      '<span class="v ' + r.verdict + '">' + VERDICT_TEXT[r.verdict] + '</span>' +
-      '<span class="n">' + esc(r.card) + '</span><span class="r">' + esc(r.reason) + '</span></div>').join('') + '</div>';
+    html += '<div class="alt-head">不同意推荐？点每行右侧「改用」换成那张牌</div>' +
+      '<div class="alt-list">' + res.ranked.slice(1).map((r, i) => {
+        const banish = r.verdict === 'ban' || r.verdict === 'invalid';
+        return '<div class="alt" style="animation-delay:' + (i * 40 + 60) + 'ms" data-use="' + esc(r.card) + '">' +
+          '<span class="v ' + r.verdict + '">' + VERDICT_TEXT[r.verdict] + '</span>' +
+          '<span class="n">' + esc(r.card) + '</span><span class="r">' + esc(r.reason) + '</span>' +
+          '<button class="alt-use' + (banish ? ' danger' : '') + '" data-use="' + esc(r.card) + '">' + (banish ? '仍要用' : '改用') + '</button></div>';
+      }).join('') + '</div>';
   }
   const warn = top.warn || (state.emptyHp && top.verdict !== 'ban' && !FZ.XUMING.includes(top.card) && !(FZ.CARDS[top.card].tags || []).includes('reroll')
     ? '本轮空血且没给续命锦囊，很可能被打败——若被打败请点「被打败了」' : null);
@@ -1200,7 +1214,12 @@ document.addEventListener('click', (e) => {
       const r = FZ.applyPick(state, card);
       state = r.state;
       saveState(); render();
-      if (r.messages.length) toast(r.messages.join('；'));
+      const msgs = r.messages.slice();
+      const last = state.log[state.log.length - 1];
+      if (last && last.t === 'pick' && last.rec && last.rec !== card) {
+        msgs.unshift('已按你的选择用「' + card + '」（当时推荐「' + last.rec + '」，记录会标“未按推荐”）');
+      }
+      if (msgs.length) toast(msgs.join('；'));
     } catch (err) { toast(err.message); }
     return;
   }
